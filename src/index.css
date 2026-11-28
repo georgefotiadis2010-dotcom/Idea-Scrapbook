@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #0E0E11;
+  --color-card: #18181D;
+  --color-card-elevated: #202027;
+  --color-coral: #FF5A36;
+  --color-amber: #FFB84D;
+  --color-ink: #F5F5F7;
+  --color-ink-muted: #9E9EA9;
+  --color-ink-subtle: #686873;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --bg-canvas: #0E0E11;
+  --bg-card: #18181D;
+  --bg-card-elevated: #202027;
+  --border-elevated: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --accent-coral: #FF5A36;
+  --accent-coral-soft: rgba(255, 90, 54, 0.16);
+  --accent-amber: #FFB84D;
+  --accent-amber-soft: rgba(255, 184, 77, 0.16);
+  --text-primary: #F5F5F7;
+  --text-secondary: #9E9EA9;
+  --text-muted: #686873;
+
+  --shadow-tactile:
+    0 1px 0 0 rgba(255, 255, 255, 0.05) inset,
+    0 10px 30px -12px rgba(0, 0, 0, 0.65);
+  --shadow-button:
+    0 1px 0 0 rgba(255, 255, 255, 0.18) inset,
+    0 6px 18px -6px rgba(255, 90, 54, 0.45);
+
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  button,
+  a,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+}
+
+/* Tactile elevated card surface */
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-elevated);
+  box-shadow: var(--shadow-tactile);
+}
+
+.surface-card-elevated {
+  background-color: var(--bg-card-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-tactile);
+}
+
+/* Numeric alignment for timers, BPMs, durations, and dates */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* iOS safe-area padding utilities */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pl-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.pr-safe {
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.py-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.p-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
