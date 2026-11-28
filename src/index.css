@@ -1,47 +1,142 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #0E0E11;
-  --color-card: #18181D;
-  --color-card-elevated: #202027;
-  --color-coral: #FF5A36;
-  --color-amber: #FFB84D;
-  --color-ink: #F5F5F7;
-  --color-ink-muted: #9E9EA9;
-  --color-ink-subtle: #686873;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-canvas: var(--bg-canvas);
+  --color-card: var(--bg-card);
+  --color-card-elevated: var(--bg-card-elevated);
+  --color-coral: var(--accent-coral);
+  --color-amber: var(--accent-amber);
+  --color-ink: var(--text-primary);
+  --color-ink-muted: var(--text-secondary);
+  --color-ink-subtle: var(--text-muted);
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-:root {
-  --bg-canvas: #0E0E11;
-  --bg-card: #18181D;
-  --bg-card-elevated: #202027;
-  --border-elevated: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
+/* ==========================================================================
+   Tactile Skins System
+   ========================================================================== */
+
+:root,
+[data-skin="obsidian"] {
+  --bg-canvas: #0B0B0C;
+  --bg-card: #131316;
+  --bg-surface: #131316;
+  --bg-card-elevated: #1A1A1E;
+
+  --border-hairline: rgba(244, 244, 240, 0.08);
+  --border-elevated: rgba(244, 244, 240, 0.08);
+  --border-strong: rgba(244, 244, 240, 0.16);
+
+  --accent-primary: #E8A838;
+  --accent-primary-soft: rgba(232, 168, 56, 0.16);
   --accent-coral: #FF5A36;
   --accent-coral-soft: rgba(255, 90, 54, 0.16);
-  --accent-amber: #FFB84D;
-  --accent-amber-soft: rgba(255, 184, 77, 0.16);
-  --text-primary: #F5F5F7;
-  --text-secondary: #9E9EA9;
-  --text-muted: #686873;
+  --accent-amber: #E8A838;
+  --accent-amber-soft: rgba(232, 168, 56, 0.16);
+
+  --text-primary: #F4F4F0;
+  --text-secondary: #A1A19C;
+  --text-muted: #686864;
 
   --shadow-tactile:
     0 1px 0 0 rgba(255, 255, 255, 0.05) inset,
-    0 10px 30px -12px rgba(0, 0, 0, 0.65);
+    0 10px 30px -12px rgba(0, 0, 0, 0.7);
   --shadow-button:
     0 1px 0 0 rgba(255, 255, 255, 0.18) inset,
-    0 6px 18px -6px rgba(255, 90, 54, 0.45);
+    0 6px 18px -6px rgba(232, 168, 56, 0.35);
+
+  --noise-opacity: 0.032;
+  --grid-opacity: 0;
+  --grid-line-color: transparent;
 
   color-scheme: dark;
 }
 
+[data-skin="paper"] {
+  --bg-canvas: #F3EFE6;
+  --bg-card: #FAF7F0;
+  --bg-surface: #FAF7F0;
+  --bg-card-elevated: #FFFFFF;
+
+  --border-hairline: rgba(20, 20, 19, 0.1);
+  --border-elevated: rgba(20, 20, 19, 0.1);
+  --border-strong: rgba(20, 20, 19, 0.2);
+
+  --accent-primary: #D9381E;
+  --accent-primary-soft: rgba(217, 56, 30, 0.12);
+  --accent-coral: #D9381E;
+  --accent-coral-soft: rgba(217, 56, 30, 0.12);
+  --accent-amber: #C47F17;
+  --accent-amber-soft: rgba(196, 127, 23, 0.12);
+
+  --text-primary: #141413;
+  --text-secondary: #5C5952;
+  --text-muted: #8C887E;
+
+  --shadow-tactile:
+    0 1px 0 0 rgba(255, 255, 255, 0.8) inset,
+    0 8px 24px -12px rgba(20, 20, 19, 0.14);
+  --shadow-button:
+    0 1px 0 0 rgba(255, 255, 255, 0.25) inset,
+    0 6px 18px -6px rgba(217, 56, 30, 0.35);
+
+  --noise-opacity: 0.04;
+  --grid-opacity: 0;
+  --grid-line-color: transparent;
+
+  color-scheme: light;
+}
+
+[data-skin="wireframe"] {
+  --bg-canvas: #111317;
+  --bg-card: #161920;
+  --bg-surface: #161920;
+  --bg-card-elevated: #1C2029;
+
+  --border-hairline: rgba(34, 211, 238, 0.18);
+  --border-elevated: rgba(34, 211, 238, 0.18);
+  --border-strong: rgba(34, 211, 238, 0.34);
+
+  --accent-primary: #22D3EE;
+  --accent-primary-soft: rgba(34, 211, 238, 0.14);
+  --accent-coral: #22D3EE;
+  --accent-coral-soft: rgba(34, 211, 238, 0.14);
+  --accent-amber: #38BDF8;
+  --accent-amber-soft: rgba(56, 189, 248, 0.14);
+
+  --text-primary: #E8EEF5;
+  --text-secondary: #8C99AD;
+  --text-muted: #586477;
+
+  --shadow-tactile:
+    0 0 0 1px rgba(34, 211, 238, 0.08) inset,
+    0 10px 28px -14px rgba(0, 0, 0, 0.75);
+  --shadow-button:
+    0 1px 0 0 rgba(255, 255, 255, 0.2) inset,
+    0 6px 18px -6px rgba(34, 211, 238, 0.35);
+
+  --noise-opacity: 0.015;
+  --grid-opacity: 1;
+  --grid-line-color: rgba(34, 211, 238, 0.055);
+
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   Full-Bleed Viewport Shell & Base Typography
+   ========================================================================== */
+
 @layer base {
   html,
-  body,
-  #root {
+  body {
     min-height: 100%;
+    min-height: 100dvh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans);
@@ -49,10 +144,29 @@
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    transition:
+      background-color 300ms ease,
+      color 300ms ease,
+      border-color 300ms ease;
   }
 
-  body {
-    margin: 0;
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
+  }
+
+  #root {
+    position: relative;
+    z-index: 1;
+    min-height: 100%;
+    min-height: 100dvh;
+    width: 100%;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
   }
 
   button,
@@ -61,6 +175,42 @@
   textarea {
     touch-action: manipulation;
   }
+
+  *,
+  *::before,
+  *::after {
+    transition-property: background-color, border-color, color;
+    transition-duration: 300ms;
+    transition-timing-function: ease;
+  }
+}
+
+/* Tactile Film-Grain SVG Noise Overlay (~3% opacity) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: var(--noise-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23grain)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  transition: opacity 300ms ease;
+}
+
+/* Studio Wireframe 1px Hairline Structural Grid Overlay */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--grid-opacity);
+  background-image:
+    linear-gradient(to right, var(--grid-line-color) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line-color) 1px, transparent 1px);
+  background-size: 32px 32px;
+  transition: opacity 300ms ease;
 }
 
 /* Tactile elevated card surface */
@@ -74,6 +224,15 @@
   background-color: var(--bg-card-elevated);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-tactile);
+}
+
+/* Cleanly hide scrollbars while preserving scrollability */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Numeric alignment for timers, BPMs, durations, and dates */

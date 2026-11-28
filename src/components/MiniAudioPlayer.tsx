@@ -5,10 +5,12 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from 'react';
-import { motion } from 'framer-motion';
-import { Pause, Play, Volume2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, Pause, Play, Volume2 } from 'lucide-react';
+import { TACTILE_SPRING, useTactileFeedback } from '../hooks/useTactileFeedback';
 import type { AudioBlock } from '../types/idea';
 
 export type HighlightRange = [number, number];
@@ -127,7 +129,7 @@ export function renderHighlightedText(
     nodes.push(
       <mark
         key={`hl-${idx}-${start}`}
-        className="rounded-sm bg-[var(--accent-amber-soft)] px-0.5 text-amber font-medium"
+        className="rounded-sm bg-[var(--accent-primary,var(--accent-amber,#E8A838))]/20 px-0.5 text-[var(--accent-primary,var(--accent-amber,#E8A838))] font-medium"
       >
         {text.slice(start, end + 1)}
       </mark>
@@ -147,11 +149,17 @@ export function MiniAudioPlayer({
   query,
   highlightRanges,
 }: MiniAudioPlayerProps) {
+  const { playClick, playTick } = useTactileFeedback();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const scrubbingRef = useRef(false);
+  const lastTickBarRef = useRef<number>(-1);
+
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isScrubbing, setIsScrubbing] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [resolvedDuration, setResolvedDuration] = useState<number>(block.duration || 0);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
 
   const bars = useMemo(
     () => buildWaveformBars(block.id, block.waveform),
@@ -198,6 +206,7 @@ export function MiniAudioPlayer({
 
   const togglePlay = async (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
+    playClick();
     const audio = audioRef.current;
     if (!audio || !audioUrl) return;
 
@@ -216,16 +225,46 @@ export function MiniAudioPlayer({
     }
   };
 
-  const handleWaveformSeek = (e: MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation();
+  const seekAtClientX = (clientX: number, rect: DOMRect, emitTick: boolean) => {
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+    const barIndex = Math.min(bars.length - 1, Math.floor(ratio * bars.length));
+
+    if (emitTick && barIndex !== lastTickBarRef.current) {
+      lastTickBarRef.current = barIndex;
+      playTick();
+    }
+
     const audio = audioRef.current;
     if (!audio || !audioUrl || effectiveDuration <= 0) return;
 
-    const rect = e.currentTarget.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const targetTime = ratio * effectiveDuration;
     audio.currentTime = targetTime;
     setCurrentTime(targetTime);
+  };
+
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (!audioUrl || effectiveDuration <= 0) return;
+    scrubbingRef.current = true;
+    setIsScrubbing(true);
+    lastTickBarRef.current = -1;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    seekAtClientX(e.clientX, e.currentTarget.getBoundingClientRect(), true);
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!scrubbingRef.current) return;
+    e.stopPropagation();
+    seekAtClientX(e.clientX, e.currentTarget.getBoundingClientRect(), true);
+  };
+
+  const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (!scrubbingRef.current) return;
+    e.stopPropagation();
+    scrubbingRef.current = false;
+    setIsScrubbing(false);
+    lastTickBarRef.current = -1;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
   };
 
   const handleSliderKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -234,6 +273,7 @@ export function MiniAudioPlayer({
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       e.stopPropagation();
+      playTick();
       const delta = e.key === 'ArrowRight' ? 5 : -5;
       const targetTime = Math.min(effectiveDuration, Math.max(0, audio.currentTime + delta));
       audio.currentTime = targetTime;
@@ -242,11 +282,16 @@ export function MiniAudioPlayer({
   };
 
   const transcript = block.transcript.trim();
+  const hasSearchHitInTranscript = Boolean(
+    (highlightRanges && highlightRanges.length > 0) ||
+      (query && query.trim().length >= 2 && transcript.toLowerCase().includes(query.trim().toLowerCase()))
+  );
+  const isTranscriptExpanded = transcriptOpen || hasSearchHitInTranscript;
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="rounded-2xl bg-[#131318] border border-white/[0.07] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+      className="space-y-2"
     >
       <audio
         ref={audioRef}
@@ -259,7 +304,9 @@ export function MiniAudioPlayer({
           }
         }}
         onTimeUpdate={(e) => {
-          setCurrentTime(e.currentTarget.currentTime);
+          if (!scrubbingRef.current) {
+            setCurrentTime(e.currentTarget.currentTime);
+          }
         }}
         onEnded={() => {
           setIsPlaying(false);
@@ -269,27 +316,44 @@ export function MiniAudioPlayer({
         onPlay={() => setIsPlaying(true)}
       />
 
-      <div className="flex items-center gap-3">
+      {/* Machined Tactile Pill Player */}
+      <div
+        className="flex items-center gap-3 rounded-full px-2.5 py-2 border transition-colors"
+        style={{
+          backgroundColor: 'var(--bg-elevated, var(--bg-card, rgba(128,128,128,0.08)))',
+          borderColor: 'var(--border-hairline, var(--border-elevated, rgba(128,128,128,0.18)))',
+        }}
+      >
         <motion.button
           type="button"
           onClick={togglePlay}
           disabled={!audioUrl}
           whileTap={{ scale: 0.9 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+          transition={TACTILE_SPRING}
           aria-label={isPlaying ? 'Pause voice memo' : 'Play voice memo'}
-          className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+          className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 border"
+          style={
             isPlaying
-              ? 'bg-coral text-white shadow-[var(--shadow-button)]'
-              : 'bg-[#22222A] text-ink hover:bg-[#2A2A34] border border-white/10'
-          } disabled:opacity-40`}
+              ? {
+                  backgroundColor: 'var(--accent-primary, var(--accent-coral, #E8A838))',
+                  borderColor: 'transparent',
+                  color: 'var(--bg-canvas, #0B0B0C)',
+                }
+              : {
+                  backgroundColor: 'var(--bg-canvas, #0B0B0C)',
+                  borderColor: 'var(--border-hairline, var(--border-elevated, rgba(128,128,128,0.2)))',
+                  color: 'var(--text-primary)',
+                }
+          }
         >
           {isPlaying ? (
-            <Pause className="w-4 h-4 fill-current" />
+            <Pause className="w-3.5 h-3.5 fill-current" />
           ) : (
-            <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+            <Play className="w-3.5 h-3.5 fill-current translate-x-[1px]" />
           )}
         </motion.button>
 
+        {/* Scrubbable Bar-Waveform */}
         <div
           role="slider"
           aria-label="Audio playback progress"
@@ -297,55 +361,108 @@ export function MiniAudioPlayer({
           aria-valuemax={Math.round(effectiveDuration)}
           aria-valuenow={Math.round(currentTime)}
           tabIndex={0}
-          onClick={handleWaveformSeek}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
           onKeyDown={handleSliderKeyDown}
-          className="flex-1 h-8 flex items-center gap-[2.5px] cursor-pointer select-none py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral rounded-md"
+          className={`flex-1 h-8 flex items-center gap-[2.5px] cursor-ew-resize select-none touch-none py-1 focus:outline-none focus-visible:ring-2 rounded-md ${
+            isScrubbing ? 'opacity-100' : 'opacity-95'
+          }`}
         >
           {bars.map((amp, idx) => {
             const barPos = (idx + 0.5) / bars.length;
             const isFilled = barPos <= progress;
             const isPlayhead =
-              isPlaying && Math.abs(barPos - progress) < 1 / bars.length;
+              (isPlaying || isScrubbing) && Math.abs(barPos - progress) < 1 / bars.length;
 
             return (
               <div
                 key={idx}
-                className={`flex-1 rounded-full transition-colors duration-150 ${
-                  isPlayhead
-                    ? 'bg-amber'
-                    : isFilled
-                      ? 'bg-coral'
-                      : 'bg-white/15'
-                }`}
+                className="flex-1 rounded-full transition-colors duration-100"
                 style={{
                   height: `${Math.round(amp * 100)}%`,
                   minHeight: '4px',
+                  backgroundColor: isPlayhead
+                    ? 'var(--text-primary)'
+                    : isFilled
+                      ? 'var(--accent-primary, var(--accent-coral, #E8A838))'
+                      : 'var(--text-muted)',
+                  opacity: isPlayhead ? 1 : isFilled ? 0.95 : 0.28,
                 }}
               />
             );
           })}
         </div>
 
-        <div className="shrink-0 flex flex-col items-end font-mono tabular-nums text-[11px] leading-tight">
-          <span className={isPlaying ? 'text-coral font-medium' : 'text-ink-muted'}>
+        {/* Live Elapsed Time in Monospace */}
+        <div className="shrink-0 pr-2 flex flex-col items-end font-mono tabular-nums text-[11px] leading-tight">
+          <span
+            style={{
+              color: isPlaying || isScrubbing
+                ? 'var(--accent-primary, var(--accent-coral, #E8A838))'
+                : 'var(--text-secondary)',
+            }}
+            className="font-medium"
+          >
             {isPlaying || currentTime > 0
               ? formatAudioTime(currentTime)
               : formatAudioTime(effectiveDuration)}
           </span>
           {(isPlaying || currentTime > 0) && effectiveDuration > 0 && (
-            <span className="text-[10px] text-ink-subtle">
+            <span
+              className="text-[10px]"
+              style={{ color: 'var(--text-muted)' }}
+            >
               {formatAudioTime(effectiveDuration)}
             </span>
           )}
         </div>
       </div>
 
+      {/* Expandable / Collapsible Speech-to-Text Transcript */}
       {transcript && (
-        <div className="mt-2 pt-2 border-t border-white/[0.06] flex items-start gap-1.5">
-          <Volume2 className="w-3.5 h-3.5 text-ink-subtle shrink-0 mt-0.5" />
-          <p className="text-xs text-ink-muted leading-relaxed line-clamp-2">
-            {renderHighlightedText(transcript, query, highlightRanges)}
-          </p>
+        <div className="pl-3">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              playClick();
+              setTranscriptOpen((prev) => !prev);
+            }}
+            aria-expanded={isTranscriptExpanded}
+            className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.06em] cursor-pointer transition-opacity hover:opacity-100 opacity-75"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Volume2 className="w-3 h-3 shrink-0" />
+            <span>Transcript</span>
+            <motion.span
+              animate={{ rotate: isTranscriptExpanded ? 180 : 0 }}
+              transition={TACTILE_SPRING}
+              className="inline-flex"
+            >
+              <ChevronDown className="w-3 h-3" />
+            </motion.span>
+          </button>
+
+          <AnimatePresence initial={false}>
+            {isTranscriptExpanded && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={TACTILE_SPRING}
+                className="overflow-hidden"
+              >
+                <p
+                  className="pt-1.5 text-[13px] leading-relaxed whitespace-pre-wrap break-words"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {renderHighlightedText(transcript, query, highlightRanges)}
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
     </div>

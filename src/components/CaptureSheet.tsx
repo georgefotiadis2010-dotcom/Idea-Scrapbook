@@ -33,6 +33,7 @@ import type {
 import { createIdea, deleteIdea, updateIdea } from '../db/database';
 import { compressImageFile } from '../utils/image';
 import { requestOfflineLocation } from '../utils/geo';
+import { TACTILE_SPRING, useTactileFeedback } from '../hooks/useTactileFeedback';
 import {
   AudioRecorderBlock,
   type AudioRecorderHandle,
@@ -167,6 +168,7 @@ export function CaptureSheet({
   onSaved,
   onDeleted,
 }: CaptureSheetProps) {
+  const { playClick, playThud } = useTactileFeedback();
   const [title, setTitle] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [tagDraft, setTagDraft] = useState('');
@@ -352,6 +354,7 @@ export function CaptureSheet({
   );
 
   const handleAddTextBlock = useCallback(() => {
+    playClick();
     const existingEmpty = blocks.find(
       (b): b is TextBlock => b.type === 'text' && b.content.trim() === ''
     );
@@ -363,10 +366,11 @@ export function CaptureSheet({
     markDirty();
     setBlocks((prev) => [...prev, next]);
     setFocusTextBlockId(next.id);
-  }, [blocks, markDirty]);
+  }, [blocks, markDirty, playClick]);
 
   const handleStartVoiceRecording = useCallback(() => {
     if (isRecordingAudio) return;
+    playClick();
     markDirty();
     setIsRecordingAudio(true);
     window.setTimeout(() => {
@@ -375,7 +379,7 @@ export function CaptureSheet({
         behavior: 'smooth',
       });
     }, 50);
-  }, [isRecordingAudio, markDirty]);
+  }, [isRecordingAudio, markDirty, playClick]);
 
   const handleRecordingComplete = useCallback(
     (audioBlock: AudioBlock) => {
@@ -475,6 +479,11 @@ export function CaptureSheet({
   const persistAndClose = useCallback(
     async (explicitSave: boolean) => {
       if (isSubmittingRef.current) return;
+      if (explicitSave) {
+        playThud();
+      } else {
+        playClick();
+      }
       isSubmittingRef.current = true;
       setIsSaving(true);
       setErrorMessage(null);
@@ -548,7 +557,7 @@ export function CaptureSheet({
         setIsSaving(false);
       }
     },
-    [onClose, onSaved]
+    [onClose, onSaved, playClick, playThud]
   );
 
   const handleDeleteCard = useCallback(async () => {
@@ -612,67 +621,59 @@ export function CaptureSheet({
       <AnimatePresence>
         {isOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-50 flex flex-col"
           role="dialog"
           aria-modal="true"
           aria-label={editingCard ? 'Edit song idea' : 'Capture song idea'}
         >
-          {/* Backdrop */}
+          {/* Full-Screen Editorial Composer */}
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14 }}
-            onClick={() => void persistAndClose(false)}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
-          />
-
-          {/* Tactile Bottom Sheet */}
-          <motion.div
-            initial={{ y: '100%', opacity: 0.9 }}
+            layoutId={!editingCard ? 'capture-orb-morph' : undefined}
+            initial={editingCard ? { y: '100%', opacity: 0.9 } : { opacity: 0.96 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.9 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.9 }}
-            className="relative z-10 w-full max-w-xl max-h-[92dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#16161B] border border-white/[0.1] shadow-[0_-18px_50px_rgba(0,0,0,0.75)] overflow-hidden"
+            exit={editingCard ? { y: '100%', opacity: 0.9 } : { opacity: 0 }}
+            transition={TACTILE_SPRING}
+            className="relative z-10 w-full min-h-[100dvh] h-[100dvh] flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] pt-safe overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Drag handle + Top Bar */}
-            <div className="shrink-0 px-4 pt-2.5 pb-3 border-b border-white/[0.07] bg-[#18181D]">
-              <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
-
+            {/* Minimal Editorial Top Bar */}
+            <div className="shrink-0 w-full max-w-2xl mx-auto px-4 pt-3 pb-3 border-b border-[var(--border-hairline,rgba(255,255,255,0.08))]">
               <div className="flex items-center justify-between gap-2">
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.9 }}
+                  transition={TACTILE_SPRING}
                   onClick={() => void persistAndClose(false)}
                   disabled={isSaving}
                   aria-label="Close capture sheet"
-                  className="inline-flex items-center justify-center h-9 w-9 rounded-full bg-white/[0.06] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-white/[0.1] transition"
+                  className="inline-flex items-center justify-center h-9 w-9 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </motion.button>
 
                 <div className="flex items-center gap-2 min-w-0">
                   {locationLabel ? (
-                    <span className="inline-flex items-center gap-1.5 max-w-[190px] px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.07] text-xs text-[var(--text-secondary)]">
-                      <MapPin className="h-3 w-3 shrink-0 text-[#FFB84D]" />
+                    <span className="inline-flex items-center gap-1.5 max-w-[190px] px-2.5 py-1 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-xs text-[var(--text-secondary)]">
+                      <MapPin className="h-3 w-3 shrink-0 text-[var(--accent-primary,#E8A838)]" />
                       <span className="truncate">{locationLabel}</span>
                       <button
                         type="button"
                         onClick={() => {
+                          playClick();
                           locationClearedByUserRef.current = true;
                           markDirty();
                           setLocationLabel(undefined);
                           setCoords(undefined);
                         }}
                         aria-label="Remove location"
-                        className="ml-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        className="ml-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         <X className="h-3 w-3" />
                       </button>
                     </span>
                   ) : isLocating ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] text-xs text-[var(--text-muted)]">
-                      <Loader2 className="h-3 w-3 animate-spin text-[#FFB84D]" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs text-[var(--text-muted)]">
+                      <Loader2 className="h-3 w-3 animate-spin text-[var(--accent-primary,#E8A838)]" />
                       <span>Locating...</span>
                     </span>
                   ) : null}
@@ -680,51 +681,69 @@ export function CaptureSheet({
 
                 <div className="flex items-center gap-2">
                   {editingCard && !confirmDelete && (
-                    <button
+                    <motion.button
                       type="button"
-                      onClick={() => setConfirmDelete(true)}
+                      whileTap={{ scale: 0.9 }}
+                      transition={TACTILE_SPRING}
+                      onClick={() => {
+                        playClick();
+                        setConfirmDelete(true);
+                      }}
                       aria-label="Delete idea card"
-                      className="inline-flex items-center justify-center h-9 w-9 rounded-full bg-white/[0.06] text-[var(--text-secondary)] hover:text-[#FF5A36] hover:bg-[var(--accent-coral-soft)] transition"
+                      className="inline-flex items-center justify-center h-9 w-9 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-[var(--text-secondary)] hover:text-red-400 transition cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" />
-                    </button>
+                    </motion.button>
                   )}
 
-                  <button
+                  {/* One-Tap "Lock In" (Save) */}
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.9 }}
+                    transition={TACTILE_SPRING}
                     onClick={() => void persistAndClose(true)}
                     disabled={isSaving || !hasContentNow}
-                    className="inline-flex items-center gap-1.5 px-4 h-9 rounded-full bg-[#FF5A36] text-white text-sm font-semibold shadow-[var(--shadow-button)] disabled:opacity-40 disabled:shadow-none active:scale-95 transition-all"
+                    className="inline-flex items-center gap-1.5 px-4 h-9 rounded-full text-sm font-semibold shadow-[var(--shadow-button)] disabled:opacity-35 disabled:shadow-none cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent-primary, #E8A838)',
+                      color: 'var(--bg-canvas, #0B0B0C)',
+                    }}
                   >
                     {isSaving ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                      <Check className="h-4 w-4 stroke-[2.5]" />
                     )}
-                    <span>{editingCard ? 'Update' : 'Save Idea'}</span>
-                  </button>
+                    <span>{editingCard ? 'Update' : 'Lock In'}</span>
+                  </motion.button>
                 </div>
               </div>
 
               {/* Edit mode delete confirmation bar */}
               {editingCard && confirmDelete && (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-[var(--accent-coral-soft)] border border-[#FF5A36]/35 px-3.5 py-2">
-                  <span className="text-xs font-medium text-[#FF9B85]">
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-red-500/10 border border-red-500/35 px-3.5 py-2">
+                  <span className="text-xs font-medium text-red-400">
                     Delete this song idea permanently?
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-white/5"
+                      onClick={() => {
+                        playClick();
+                        setConfirmDelete(false);
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleDeleteCard()}
+                      onClick={() => {
+                        playThud();
+                        void handleDeleteCard();
+                      }}
                       disabled={isSaving}
-                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-[#FF5A36] text-white"
+                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-red-500 text-white cursor-pointer"
                     >
                       Delete
                     </button>
@@ -733,10 +752,10 @@ export function CaptureSheet({
               )}
             </div>
 
-            {/* Scrollable Body */}
+            {/* Scrollable Editorial Body */}
             <div
               ref={scrollContainerRef}
-              className="flex-1 overflow-y-auto px-4 py-4 space-y-4"
+              className="flex-1 overflow-y-auto w-full max-w-2xl mx-auto px-5 py-5 space-y-5"
             >
               {errorMessage && (
                 <div className="rounded-xl bg-[var(--accent-coral-soft)] border border-[#FF5A36]/40 px-3.5 py-2.5 text-xs text-[#FFB3A3]">
@@ -779,7 +798,7 @@ export function CaptureSheet({
                 </div>
               )}
 
-              {/* Optional Title */}
+              {/* Optional Editorial Serif Title */}
               <div>
                 <input
                   type="text"
@@ -788,8 +807,8 @@ export function CaptureSheet({
                     markDirty();
                     setTitle(e.target.value);
                   }}
-                  placeholder="Idea title (optional)..."
-                  className="w-full bg-transparent text-lg font-semibold tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                  placeholder="Untitled idea..."
+                  className="w-full bg-transparent font-serif text-3xl tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
                 />
               </div>
 
@@ -953,51 +972,60 @@ export function CaptureSheet({
               </div>
             </div>
 
-            {/* Thumb-Reachable Multimodal Action Dock */}
-            <div className="shrink-0 border-t border-white/[0.08] bg-[#18181D] px-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
-              <div className="grid grid-cols-4 gap-2">
-                <button
+            {/* 3 Tactile Hardware Controls Docked at Thumb Height */}
+            <div className="shrink-0 w-full max-w-2xl mx-auto border-t border-[var(--border-hairline,rgba(255,255,255,0.08))] px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+14px)]">
+              <div className="grid grid-cols-3 gap-2.5">
+                <motion.button
                   type="button"
-                  onClick={handleAddTextBlock}
-                  className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl bg-white/[0.05] hover:bg-white/[0.09] active:scale-95 text-[var(--text-primary)] transition"
-                >
-                  <Plus className="h-4 w-4 text-[var(--text-primary)]" />
-                  <span className="text-[11px] font-medium leading-none">Lyric / Note</span>
-                </button>
-
-                <button
-                  type="button"
+                  whileTap={{ scale: 0.94 }}
+                  transition={TACTILE_SPRING}
                   onClick={handleStartVoiceRecording}
                   disabled={isRecordingAudio}
-                  className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl active:scale-95 transition ${
+                  className={`flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border cursor-pointer transition-colors ${
                     isRecordingAudio
-                      ? 'bg-[#FF5A36]/20 border border-[#FF5A36]/50 text-[#FF8C73]'
-                      : 'bg-[var(--accent-coral-soft)] hover:bg-[#FF5A36]/25 text-[#FF8C73]'
+                      ? 'bg-red-500/15 border-red-500/50 text-[#EF4444]'
+                      : 'border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-primary)] hover:border-[var(--accent-primary,#E8A838)]'
                   }`}
+                  style={{
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+                  }}
                 >
-                  <Mic className="h-4 w-4 text-[#FF5A36]" />
-                  <span className="text-[11px] font-semibold leading-none">
+                  <Mic className={`h-4 w-4 ${isRecordingAudio ? 'text-[#EF4444] animate-pulse' : 'text-[var(--accent-primary,#E8A838)]'}`} />
+                  <span className="text-xs font-medium tracking-wide">
                     {isRecordingAudio ? 'Recording' : 'Record Voice'}
                   </span>
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
                   type="button"
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl bg-white/[0.05] hover:bg-white/[0.09] active:scale-95 text-[var(--text-primary)] transition"
+                  whileTap={{ scale: 0.94 }}
+                  transition={TACTILE_SPRING}
+                  onClick={() => {
+                    playClick();
+                    photoInputRef.current?.click();
+                  }}
+                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-primary)] hover:border-[var(--accent-primary,#E8A838)] cursor-pointer transition-colors"
+                  style={{
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+                  }}
                 >
-                  <Camera className="h-4 w-4 text-[#FFB84D]" />
-                  <span className="text-[11px] font-medium leading-none">Camera</span>
-                </button>
+                  <Camera className="h-4 w-4 text-[var(--accent-primary,#E8A838)]" />
+                  <span className="text-xs font-medium tracking-wide">Photo / Cam</span>
+                </motion.button>
 
-                <button
+                <motion.button
                   type="button"
-                  onClick={() => photoInputRef.current?.click()}
-                  className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl bg-white/[0.05] hover:bg-white/[0.09] active:scale-95 text-[var(--text-primary)] transition"
+                  whileTap={{ scale: 0.94 }}
+                  transition={TACTILE_SPRING}
+                  onClick={handleAddTextBlock}
+                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-primary)] hover:border-[var(--accent-primary,#E8A838)] cursor-pointer transition-colors"
+                  style={{
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+                  }}
                 >
-                  <ImagePlus className="h-4 w-4 text-[#FFB84D]" />
-                  <span className="text-[11px] font-medium leading-none">Photos</span>
-                </button>
+                  <FileText className="h-4 w-4 text-[var(--accent-primary,#E8A838)]" />
+                  <span className="text-xs font-medium tracking-wide">Lyric / Note</span>
+                </motion.button>
               </div>
             </div>
           </motion.div>

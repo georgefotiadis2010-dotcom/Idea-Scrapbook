@@ -1,7 +1,17 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { motion } from 'framer-motion';
-import { MapPin } from 'lucide-react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
+import { AnimatePresence, motion, useMotionValue, animate, type PanInfo } from 'framer-motion';
+import { MapPin, Plus, Tag, Trash2, X } from 'lucide-react';
 import type { FuseResultMatch } from 'fuse.js';
+import { deleteIdea, updateIdea } from '../db/database';
+import { TACTILE_SPRING, useTactileFeedback } from '../hooks/useTactileFeedback';
 import type { AudioBlock, IdeaBlock, IdeaCard, ImageBlock, TextBlock } from '../types/idea';
 import type { SearchResultItem } from '../utils/search';
 import { formatRelativeTime } from '../utils/geo';
@@ -18,12 +28,16 @@ interface IdeaCardViewProps {
   onOpenImage?: (images: ImageBlock[], index: number) => void;
   onSelectTag?: (tag: string) => void;
   onSelectLocation?: (location: string) => void;
+  onDeleteCard?: (id: string) => void;
 }
 
 type DisplaySegment =
   | { kind: 'text'; block: TextBlock }
   | { kind: 'audio'; block: AudioBlock }
   | { kind: 'images'; blocks: ImageBlock[]; startImageIndex: number };
+
+const SWIPE_OPEN_X = -132;
+const QUICK_TAGS = ['chorus', 'verse', 'riff', 'hook'];
 
 function groupBlocksForDisplay(blocks: IdeaBlock[]): {
   segments: DisplaySegment[];
@@ -175,10 +189,16 @@ function collectCardMatchHighlights(
 interface ImageThumbnailProps {
   block: ImageBlock;
   single: boolean;
+  timestampLabel?: string;
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
 }
 
-function ImageThumbnail({ block, single, onClick }: ImageThumbnailProps) {
+function ImageThumbnail({
+  block,
+  single,
+  timestampLabel,
+  onClick,
+}: ImageThumbnailProps) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -207,12 +227,12 @@ function ImageThumbnail({ block, single, onClick }: ImageThumbnailProps) {
     <motion.button
       type="button"
       onClick={onClick}
-      whileTap={{ scale: 0.97 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+      whileTap={{ scale: 0.98 }}
+      transition={TACTILE_SPRING}
       aria-label="Inspect photo"
       style={single ? { aspectRatio: String(clampedRatio) } : undefined}
-      className={`group relative w-full overflow-hidden rounded-xl border border-white/[0.08] bg-[#121216] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-coral ${
-        single ? 'max-h-72' : 'aspect-square'
+      className={`group relative w-full overflow-hidden rounded-xl cursor-pointer focus:outline-none focus-visible:ring-2 ${
+        single ? 'max-h-80' : 'aspect-[4/5]'
       }`}
     >
       {url ? (
@@ -223,9 +243,77 @@ function ImageThumbnail({ block, single, onClick }: ImageThumbnailProps) {
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
         />
       ) : (
-        <div className="w-full h-full min-h-[96px] bg-white/[0.04]" />
+        <div
+          className="w-full h-full min-h-[112px]"
+          style={{ backgroundColor: 'var(--bg-elevated, rgba(128,128,128,0.1))' }}
+        />
+      )}
+
+      {timestampLabel && (
+        <span className="pointer-events-none absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-sm font-mono tabular-nums text-[10px] tracking-[0.04em] text-white/90">
+          {timestampLabel}
+        </span>
       )}
     </motion.button>
+  );
+}
+
+function EditorialTextBlock({
+  content,
+  query,
+  ranges,
+}: {
+  content: string;
+  query?: string;
+  ranges?: readonly HighlightRange[];
+}) {
+  const lines = content.split('\n');
+  const leadLine = lines[0] ?? '';
+  const restText = lines.slice(1).join('\n');
+  const isLong = lines.length > 6 || content.length > 300;
+
+  // Offset highlight ranges for lead line vs rest
+  const leadRanges = ranges
+    ?.filter(([s]) => s < leadLine.length)
+    .map(([s, e]): HighlightRange => [s, Math.min(e, leadLine.length - 1)]);
+
+  const restOffset = leadLine.length + 1;
+  const restRanges = ranges
+    ?.filter(([, e]) => e >= restOffset)
+    .map(([s, e]): HighlightRange => [Math.max(0, s - restOffset), e - restOffset]);
+
+  return (
+    <div className={`relative ${isLong ? 'max-h-[11.5rem] overflow-hidden' : ''}`}>
+      <div className="space-y-1.5">
+        {leadLine && (
+          <p
+            className="text-[17px] font-semibold tracking-tight leading-[1.4] whitespace-pre-wrap break-words"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {renderHighlightedText(leadLine, query, leadRanges)}
+          </p>
+        )}
+        {restText && (
+          <p
+            className="text-[15px] leading-[1.65] whitespace-pre-wrap break-words font-normal"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {renderHighlightedText(restText, query, restRanges)}
+          </p>
+        )}
+      </div>
+
+      {isLong && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-12"
+          style={{
+            background:
+              'linear-gradient(to bottom, transparent, var(--bg-canvas, #0B0B0C))',
+          }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -236,8 +324,16 @@ export function IdeaCardView({
   onOpenImage,
   onSelectTag,
   onSelectLocation,
+  onDeleteCard,
 }: IdeaCardViewProps) {
   const { card, matches } = item;
+  const { playClick, playThud, playTick } = useTactileFeedback();
+
+  const x = useMotionValue(0);
+  const isDraggingRef = useRef(false);
+  const [isSwipedOpen, setIsSwipedOpen] = useState(false);
+  const [quickTagOpen, setQuickTagOpen] = useState(false);
+  const [customTag, setCustomTag] = useState('');
 
   const { segments, allImages } = useMemo(
     () => groupBlocksForDisplay(card.blocks),
@@ -249,166 +345,384 @@ export function IdeaCardView({
     [card, matches]
   );
 
+  const closeSwipe = () => {
+    setIsSwipedOpen(false);
+    animate(x, 0, TACTILE_SPRING);
+  };
+
+  const handleDragStart = () => {
+    isDraggingRef.current = true;
+  };
+
+  const handleDragEnd = (_: globalThis.MouseEvent | globalThis.TouchEvent | globalThis.PointerEvent, info: PanInfo) => {
+    const shouldOpen = info.offset.x < -56 || info.velocity.x < -300;
+    if (shouldOpen) {
+      if (!isSwipedOpen) playTick();
+      setIsSwipedOpen(true);
+      animate(x, SWIPE_OPEN_X, TACTILE_SPRING);
+    } else {
+      setIsSwipedOpen(false);
+      animate(x, 0, TACTILE_SPRING);
+    }
+    setTimeout(() => {
+      isDraggingRef.current = false;
+    }, 60);
+  };
+
+  const handleEntryClick = () => {
+    if (isDraggingRef.current) return;
+    if (isSwipedOpen) {
+      playClick();
+      closeSwipe();
+      return;
+    }
+    playClick();
+    onSelectCard(card);
+  };
+
   const handleKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      playClick();
       onSelectCard(card);
     }
   };
 
+  const handleToggleQuickTag = async (tagName: string) => {
+    playClick();
+    const normalized = tagName.replace(/^#/, '').trim().toLowerCase();
+    if (!normalized) return;
+
+    const hasTag = card.tags.some(
+      (t) => t.replace(/^#/, '').toLowerCase() === normalized
+    );
+    const nextTags = hasTag
+      ? card.tags.filter((t) => t.replace(/^#/, '').toLowerCase() !== normalized)
+      : [...card.tags, normalized];
+
+    await updateIdea(card.id, { tags: nextTags });
+  };
+
+  const handleCustomTagSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleaned = customTag.replace(/^#/, '').trim().toLowerCase();
+    if (!cleaned) return;
+    await handleToggleQuickTag(cleaned);
+    setCustomTag('');
+  };
+
+  const handleDelete = async (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    playThud();
+    await deleteIdea(card.id);
+    onDeleteCard?.(card.id);
+  };
+
+  const relativeTime = formatRelativeTime(card.createdAt);
+
   return (
-    <motion.article
+    <motion.div
       layout="position"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      whileTap={{ scale: 0.985 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-      role="button"
-      tabIndex={0}
-      onClick={() => onSelectCard(card)}
-      onKeyDown={handleKeyDown}
-      className="rounded-[20px] bg-[#18181D] hover:bg-[#1E1E24] border border-white/[0.08] shadow-[0_1px_0_0_rgba(255,255,255,0.06)_inset,0_12px_28px_-14px_rgba(0,0,0,0.75)] p-4 space-y-3 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-coral"
+      exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+      transition={TACTILE_SPRING}
+      className="relative overflow-hidden border-b"
+      style={{
+        borderColor: 'var(--border-hairline, var(--border-elevated, rgba(128,128,128,0.16)))',
+      }}
     >
-      {card.title?.trim() && (
-        <h3 className="text-[15px] font-semibold tracking-tight text-ink leading-snug">
-          {renderHighlightedText(
-            card.title.trim(),
-            query,
-            matchHighlights.titleRanges
-          )}
-        </h3>
-      )}
-
-      {segments.length > 0 && (
-        <div className="space-y-2.5">
-          {segments.map((segment, segIdx) => {
-            if (segment.kind === 'text') {
-              const content = segment.block.content.trim();
-              if (!content) return null;
-              return (
-                <p
-                  key={segment.block.id}
-                  className="text-[15px] leading-[1.55] text-ink/95 whitespace-pre-wrap break-words font-normal"
-                >
-                  {renderHighlightedText(
-                    content,
-                    query,
-                    matchHighlights.textRangesByBlockId.get(segment.block.id)
-                  )}
-                </p>
-              );
-            }
-
-            if (segment.kind === 'audio') {
-              return (
-                <MiniAudioPlayer
-                  key={segment.block.id}
-                  block={segment.block}
-                  query={query}
-                  highlightRanges={matchHighlights.audioRangesByBlockId.get(
-                    segment.block.id
-                  )}
-                />
-              );
-            }
-
-            const imgs = segment.blocks;
-            const isSingle = imgs.length === 1;
-            const gridCols = isSingle ? 'grid-cols-1' : 'grid-cols-2';
-
-            return (
-              <div key={`imgs-${segIdx}`} className={`grid ${gridCols} gap-2`}>
-                {imgs.map((img, localIdx) => {
-                  const globalIdx = segment.startImageIndex + localIdx;
-                  const spanTwo = imgs.length === 3 && localIdx === 0;
-                  return (
-                    <div key={img.id} className={spanTwo ? 'col-span-2' : undefined}>
-                      <ImageThumbnail
-                        block={img}
-                        single={isSingle || spanTwo}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onOpenImage) {
-                            onOpenImage(allImages, globalIdx);
-                          } else {
-                            onSelectCard(card);
-                          }
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Minimal metadata footer */}
-      <footer className="pt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-        <time
-          dateTime={new Date(card.createdAt).toISOString()}
-          className="font-mono tabular-nums text-ink-subtle mr-1"
+      {/* Swipe-Left Revealed Actions */}
+      <div
+        aria-hidden={!isSwipedOpen}
+        className="absolute inset-y-0 right-0 flex items-center gap-2 pr-1"
+      >
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
+          transition={TACTILE_SPRING}
+          onClick={(e) => {
+            e.stopPropagation();
+            playClick();
+            setQuickTagOpen((prev) => !prev);
+            closeSwipe();
+          }}
+          aria-label="Quick tag idea"
+          className="h-12 w-14 rounded-xl flex flex-col items-center justify-center gap-1 border cursor-pointer transition-colors"
+          style={{
+            backgroundColor: 'var(--bg-elevated, rgba(128,128,128,0.12))',
+            borderColor: 'var(--border-hairline, rgba(128,128,128,0.2))',
+            color: 'var(--text-primary)',
+          }}
         >
-          {formatRelativeTime(card.createdAt)}
-        </time>
+          <Tag className="w-4 h-4" />
+          <span className="text-[10px] font-mono uppercase tracking-wider">Tag</span>
+        </motion.button>
 
-        {card.locationLabel && (
-          <button
-            type="button"
-            onClick={(e) => {
-              if (onSelectLocation) {
-                e.stopPropagation();
-                onSelectLocation(card.locationLabel!);
-              }
-            }}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] text-ink-muted ${
-              onSelectLocation ? 'hover:border-amber/40 hover:text-amber cursor-pointer' : ''
-            } transition-colors`}
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
+          transition={TACTILE_SPRING}
+          onClick={handleDelete}
+          aria-label="Delete idea"
+          className="h-12 w-14 rounded-xl flex flex-col items-center justify-center gap-1 bg-red-500/15 border border-red-500/30 text-red-400 hover:bg-red-500/25 cursor-pointer transition-colors"
+        >
+          <Trash2 className="w-4 h-4" />
+          <span className="text-[10px] font-mono uppercase tracking-wider">Del</span>
+        </motion.button>
+      </div>
+
+      {/* Zero-Box Foreground Editorial Entry */}
+      <motion.article
+        style={{
+          x,
+          backgroundColor: 'var(--bg-canvas, #0B0B0C)',
+        }}
+        drag="x"
+        dragDirectionLock
+        dragConstraints={{ left: SWIPE_OPEN_X, right: 0 }}
+        dragElastic={0.14}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        role="button"
+        tabIndex={0}
+        onClick={handleEntryClick}
+        onKeyDown={handleKeyDown}
+        className="relative z-10 py-6 space-y-4 cursor-pointer focus:outline-none focus-visible:ring-2 touch-pan-y"
+      >
+        {card.title?.trim() && (
+          <h3
+            className="font-serif text-[22px] sm:text-[24px] tracking-tight leading-snug"
+            style={{ color: 'var(--text-primary)' }}
           >
-            <MapPin className="w-2.5 h-2.5 text-amber shrink-0" />
-            <span className="truncate max-w-[140px]">
-              {renderHighlightedText(
-                card.locationLabel,
-                query,
-                matchHighlights.locationRanges
-              )}
-            </span>
-          </button>
+            {renderHighlightedText(
+              card.title.trim(),
+              query,
+              matchHighlights.titleRanges
+            )}
+          </h3>
         )}
 
-        {card.tags.map((tag, tagIdx) => {
-          const hasHash = tag.startsWith('#');
-          const cleanTag = hasHash ? tag.slice(1) : tag;
-          const rawTagRanges = matchHighlights.tagRangesByIndex.get(tagIdx);
-          const tagRanges =
-            rawTagRanges && hasHash
-              ? rawTagRanges
-                  .map(([s, e]): HighlightRange => [Math.max(0, s - 1), e - 1])
-                  .filter(([s, e]) => s <= e)
-              : rawTagRanges;
-          return (
+        {segments.length > 0 && (
+          <div className="space-y-4">
+            {segments.map((segment, segIdx) => {
+              if (segment.kind === 'text') {
+                const content = segment.block.content.trim();
+                if (!content) return null;
+                return (
+                  <EditorialTextBlock
+                    key={segment.block.id}
+                    content={content}
+                    query={query}
+                    ranges={matchHighlights.textRangesByBlockId.get(segment.block.id)}
+                  />
+                );
+              }
+
+              if (segment.kind === 'audio') {
+                return (
+                  <MiniAudioPlayer
+                    key={segment.block.id}
+                    block={segment.block}
+                    query={query}
+                    highlightRanges={matchHighlights.audioRangesByBlockId.get(
+                      segment.block.id
+                    )}
+                  />
+                );
+              }
+
+              const imgs = segment.blocks;
+              const isSingle = imgs.length === 1;
+              const gridCols = isSingle ? 'grid-cols-1' : 'grid-cols-2';
+
+              return (
+                <div key={`imgs-${segIdx}`} className={`grid ${gridCols} gap-2.5`}>
+                  {imgs.map((img, localIdx) => {
+                    const globalIdx = segment.startImageIndex + localIdx;
+                    const spanTwo = imgs.length === 3 && localIdx === 0;
+                    return (
+                      <div key={img.id} className={spanTwo ? 'col-span-2' : undefined}>
+                        <ImageThumbnail
+                          block={img}
+                          single={isSingle || spanTwo}
+                          timestampLabel={localIdx === 0 ? relativeTime : undefined}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            playClick();
+                            if (onOpenImage) {
+                              onOpenImage(allImages, globalIdx);
+                            } else {
+                              onSelectCard(card);
+                            }
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Inline Quick-Tag Drawer (from swipe action) */}
+        <AnimatePresence initial={false}>
+          {quickTagOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={TACTILE_SPRING}
+              onClick={(e) => e.stopPropagation()}
+              className="overflow-hidden"
+            >
+              <div
+                className="flex flex-wrap items-center gap-1.5 pt-2 pb-1 border-t"
+                style={{
+                  borderColor: 'var(--border-hairline, rgba(128,128,128,0.16))',
+                }}
+              >
+                {QUICK_TAGS.map((qt) => {
+                  const active = card.tags.some(
+                    (t) => t.replace(/^#/, '').toLowerCase() === qt
+                  );
+                  return (
+                    <button
+                      key={qt}
+                      type="button"
+                      onClick={() => handleToggleQuickTag(qt)}
+                      className="px-2.5 py-1 rounded-full text-[11px] font-mono border cursor-pointer transition-colors"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: 'var(--accent-primary, #E8A838)',
+                              borderColor: 'transparent',
+                              color: 'var(--bg-canvas, #0B0B0C)',
+                            }
+                          : {
+                              borderColor: 'var(--border-hairline, rgba(128,128,128,0.2))',
+                              color: 'var(--text-secondary)',
+                            }
+                      }
+                    >
+                      #{qt}
+                    </button>
+                  );
+                })}
+
+                <form onSubmit={handleCustomTagSubmit} className="inline-flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={customTag}
+                    onChange={(e) => setCustomTag(e.target.value)}
+                    placeholder="+ tag"
+                    className="w-20 px-2 py-1 rounded-full text-[11px] font-mono bg-transparent border focus:outline-none"
+                    style={{
+                      borderColor: 'var(--border-hairline, rgba(128,128,128,0.2))',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Add custom tag"
+                    className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+                    style={{ color: 'var(--accent-primary, #E8A838)' }}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick();
+                    setQuickTagOpen(false);
+                  }}
+                  aria-label="Close quick tags"
+                  className="ml-auto p-1 cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Minimal Editorial Metadata Line */}
+        <footer className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]">
+          <time
+            dateTime={new Date(card.createdAt).toISOString()}
+            className="font-mono tabular-nums uppercase tracking-[0.04em]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {relativeTime}
+          </time>
+
+          {card.locationLabel && (
             <button
-              key={tag}
               type="button"
               onClick={(e) => {
-                if (onSelectTag) {
+                if (onSelectLocation) {
                   e.stopPropagation();
-                  onSelectTag(tag);
+                  playTick();
+                  onSelectLocation(card.locationLabel!);
                 }
               }}
-              className={`inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--accent-coral-soft)] border border-coral/20 text-coral font-medium ${
-                onSelectTag ? 'hover:bg-coral/25 cursor-pointer' : ''
-              } transition-colors`}
+              className={`inline-flex items-center gap-1 font-mono uppercase tracking-[0.04em] ${
+                onSelectLocation ? 'hover:opacity-100 cursor-pointer' : ''
+              } opacity-80 transition-opacity`}
+              style={{ color: 'var(--text-secondary)' }}
             >
-              #{renderHighlightedText(cleanTag, query, tagRanges)}
+              <MapPin
+                className="w-2.5 h-2.5 shrink-0"
+                style={{ color: 'var(--accent-primary, #E8A838)' }}
+              />
+              <span className="truncate max-w-[150px]">
+                {renderHighlightedText(
+                  card.locationLabel,
+                  query,
+                  matchHighlights.locationRanges
+                )}
+              </span>
             </button>
-          );
-        })}
-      </footer>
-    </motion.article>
+          )}
+
+          {card.tags.map((tag, tagIdx) => {
+            const hasHash = tag.startsWith('#');
+            const cleanTag = hasHash ? tag.slice(1) : tag;
+            const rawTagRanges = matchHighlights.tagRangesByIndex.get(tagIdx);
+            const tagRanges =
+              rawTagRanges && hasHash
+                ? rawTagRanges
+                    .map(([s, e]): HighlightRange => [Math.max(0, s - 1), e - 1])
+                    .filter(([s, e]) => s <= e)
+                : rawTagRanges;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={(e) => {
+                  if (onSelectTag) {
+                    e.stopPropagation();
+                    playTick();
+                    onSelectTag(tag);
+                  }
+                }}
+                className={`inline-flex items-center font-mono text-[11px] font-medium ${
+                  onSelectTag ? 'hover:underline cursor-pointer' : ''
+                } transition-opacity`}
+                style={{ color: 'var(--accent-primary, var(--accent-coral, #E8A838))' }}
+              >
+                #{renderHighlightedText(cleanTag, query, tagRanges)}
+              </button>
+            );
+          })}
+        </footer>
+      </motion.article>
+    </motion.div>
   );
 }
 

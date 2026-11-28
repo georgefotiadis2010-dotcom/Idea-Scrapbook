@@ -146,9 +146,9 @@ export function WaveformVisualizer({
       const centerY = height / 2;
 
       const gradient = ctx.createLinearGradient(0, 0, cssWidth, height);
-      gradient.addColorStop(0, '#FF5A36');
-      gradient.addColorStop(0.55, '#FF7D45');
-      gradient.addColorStop(1, '#FFB84D');
+      gradient.addColorStop(0, '#EF4444');
+      gradient.addColorStop(0.55, '#FF453A');
+      gradient.addColorStop(1, '#FF7D45');
 
       const usefulBins = Math.max(1, Math.floor(freqData.length * 0.72));
 

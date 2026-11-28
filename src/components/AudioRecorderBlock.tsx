@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { AudioBlock } from '../types/idea';
 import { useSpeechTranscription } from '../hooks/useSpeechTranscription';
+import { TACTILE_SPRING, useTactileFeedback } from '../hooks/useTactileFeedback';
 import { WaveformVisualizer } from './WaveformVisualizer';
 
 export interface AudioRecorderHandle {
@@ -158,11 +160,20 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
     const statusRef = useRef(recordingStatus);
     statusRef.current = recordingStatus;
 
+    const { playClick, playTick } = useTactileFeedback();
     const speech = useSpeechTranscription();
     const transcriptRef = useRef('');
     const interimRef = useRef('');
+    const liveTranscriptScrollRef = useRef<HTMLDivElement | null>(null);
     transcriptRef.current = speech.transcript;
     interimRef.current = speech.interimTranscript;
+
+    useEffect(() => {
+      const el = liveTranscriptScrollRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    }, [speech.transcript, speech.interimTranscript]);
 
     // --- Playback state ---
     const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -426,13 +437,15 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
     }, [cleanupMediaResources, speech]);
 
     const handleStopClick = useCallback(async () => {
+      playClick();
       const recorded = await stopRecording();
       if (recorded && !isUnmountedRef.current) {
         onRecordingComplete?.(recorded);
       }
-    }, [onRecordingComplete, stopRecording]);
+    }, [onRecordingComplete, playClick, stopRecording]);
 
     const handleCancelRecording = useCallback(() => {
+      playClick();
       isCancelledRef.current = true;
       const recorder = mediaRecorderRef.current;
       if (recorder && recorder.state !== 'inactive') {
@@ -447,7 +460,7 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
       speech.stop();
       setRecordingStatus('idle');
       onRecordingCancel?.();
-    }, [cleanupMediaResources, onRecordingCancel, speech]);
+    }, [cleanupMediaResources, onRecordingCancel, playClick, speech]);
 
     useImperativeHandle(
       ref,
@@ -487,6 +500,7 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
     const togglePlay = useCallback(() => {
       const audio = audioElRef.current;
       if (!audio) return;
+      playClick();
       if (audio.paused) {
         void audio.play().catch(() => {
           setIsPlaying(false);
@@ -494,7 +508,7 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
       } else {
         audio.pause();
       }
-    }, []);
+    }, [playClick]);
 
     const effectiveDuration = useMemo(() => {
       if (Number.isFinite(mediaDuration) && mediaDuration > 0) {
@@ -507,12 +521,13 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
       (barIndex: number, totalBars: number) => {
         const audio = audioElRef.current;
         if (!audio || effectiveDuration <= 0) return;
+        playTick();
         const ratio = (barIndex + 0.5) / totalBars;
         const target = Math.max(0, Math.min(effectiveDuration, ratio * effectiveDuration));
         audio.currentTime = target;
         setCurrentTime(target);
       },
-      [effectiveDuration]
+      [effectiveDuration, playTick]
     );
 
     // Render Playback Mode if `block` is provided
@@ -599,18 +614,21 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
 
           {/* Playable waveform bar */}
           <div className="flex items-center gap-3">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.9 }}
+              transition={TACTILE_SPRING}
               onClick={togglePlay}
               aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
-              className="shrink-0 h-10 w-10 rounded-full flex items-center justify-center bg-[#FF5A36] text-white shadow-[var(--shadow-button)] active:scale-95 transition-transform"
+              className="shrink-0 h-10 w-10 rounded-full flex items-center justify-center text-white shadow-[var(--shadow-button)] cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-primary, #FF5A36)' }}
             >
               {isPlaying ? (
                 <Pause className="h-4 w-4 fill-current" />
               ) : (
                 <Play className="h-4 w-4 fill-current ml-0.5" />
               )}
-            </button>
+            </motion.button>
 
             <div
               className="flex-1 flex items-center gap-[3px] h-10 cursor-pointer select-none"
@@ -637,8 +655,8 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
                       style={{
                         height: `${heightPct}%`,
                         background: isPlayed
-                          ? 'linear-gradient(180deg, #FFB84D 0%, #FF5A36 100%)'
-                          : 'rgba(255, 255, 255, 0.16)',
+                          ? 'var(--accent-primary, #FF5A36)'
+                          : 'var(--border-hairline, rgba(128, 128, 128, 0.25))',
                       }}
                     />
                   </button>
@@ -654,33 +672,46 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
               onChange={(e) => onTranscriptChange?.(block.id, e.target.value)}
               rows={2}
               placeholder="Add or edit transcript / vocal notes..."
-              className="w-full resize-none rounded-xl bg-[#121216] border border-white/[0.07] px-3 py-2 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#FF5A36]/60 transition"
+              className="w-full resize-none rounded-xl bg-transparent border border-[var(--border-hairline,rgba(255,255,255,0.08))] px-3 py-2 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary,#FF5A36)] transition"
             />
           </div>
         </div>
       );
     }
 
-    // Render Active Recording Mode
+    // Render Active Recording Mode (Physical Red Recording State)
+    const isActivelyRecording = recordingStatus === 'recording' || recordingStatus === 'requesting';
     return (
-      <div className="surface-card-elevated rounded-2xl p-4 space-y-3 border border-[#FF5A36]/35">
-        {/* Top bar: status + timer */}
+      <div
+        className={`rounded-2xl p-4 space-y-3 border transition-colors duration-200 ${
+          isActivelyRecording
+            ? 'bg-red-500/[0.06] border-red-500/45 shadow-[0_0_28px_-10px_rgba(239,68,68,0.4)]'
+            : 'bg-transparent border-[var(--border-hairline,rgba(255,255,255,0.1))]'
+        }`}
+      >
+        {/* Top bar: physical red LED + status + timer */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
               className={`h-2.5 w-2.5 rounded-full ${
                 recordingStatus === 'recording'
-                  ? 'bg-[#FF5A36] animate-pulse shadow-[0_0_10px_#FF5A36]'
+                  ? 'bg-[#EF4444] animate-pulse shadow-[0_0_12px_#EF4444]'
                   : recordingStatus === 'error'
                     ? 'bg-amber-400'
-                    : 'bg-white/40'
+                    : 'bg-[var(--text-muted)]'
               }`}
             />
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+            <span
+              className={`text-xs font-mono font-semibold uppercase tracking-widest ${
+                recordingStatus === 'recording'
+                  ? 'text-[#EF4444]'
+                  : 'text-[var(--text-primary)]'
+              }`}
+            >
               {recordingStatus === 'requesting'
-                ? 'Starting mic...'
+                ? 'Arming Mic...'
                 : recordingStatus === 'recording'
-                  ? 'Recording'
+                  ? 'REC'
                   : recordingStatus === 'stopping'
                     ? 'Finishing...'
                     : recordingStatus === 'error'
@@ -689,7 +720,11 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
             </span>
           </div>
 
-          <span className="font-mono tabular-nums text-sm font-semibold text-[#FFB84D]">
+          <span
+            className={`font-mono tabular-nums text-sm font-semibold ${
+              recordingStatus === 'recording' ? 'text-[#EF4444]' : 'text-[var(--text-secondary)]'
+            }`}
+          >
             {formatDuration(elapsedSeconds)}
           </span>
         </div>
@@ -700,19 +735,24 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
               {recordingError ?? 'Could not start recording.'}
             </p>
             <div className="flex items-center gap-2">
-              <button
+              <motion.button
                 type="button"
-                onClick={() => void startRecording()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF5A36] text-white text-sm font-semibold shadow-[var(--shadow-button)] active:scale-95 transition-transform"
+                whileTap={{ scale: 0.94 }}
+                transition={TACTILE_SPRING}
+                onClick={() => {
+                  playClick();
+                  void startRecording();
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EF4444] text-white text-sm font-semibold cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Retry Mic
-              </button>
+              </motion.button>
               {onRecordingCancel && (
                 <button
                   type="button"
                   onClick={handleCancelRecording}
-                  className="px-3.5 py-2 rounded-xl bg-white/5 text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                  className="px-3.5 py-2 rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
                 >
                   Dismiss
                 </button>
@@ -721,23 +761,26 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
           </div>
         ) : (
           <>
-            {/* Real-time reactive waveform */}
-            <div className="rounded-xl bg-[#121216] border border-white/[0.06] px-3 py-2">
+            {/* Real-time 60fps reactive frequency waveform */}
+            <div className="rounded-xl bg-black/20 border border-red-500/20 px-3 py-2">
               <WaveformVisualizer
                 analyser={analyserNode}
                 isActive={recordingStatus === 'recording'}
                 barCount={WAVEFORM_BAR_COUNT}
-                height={52}
+                height={56}
               />
             </div>
 
-            {/* Live speech-to-text preview */}
-            <div className="rounded-xl bg-[#121216]/80 border border-white/[0.06] px-3 py-2.5 min-h-[54px]">
+            {/* Live scrolling speech-to-text preview */}
+            <div
+              ref={liveTranscriptScrollRef}
+              className="rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.08))] px-3 py-2.5 min-h-[56px] max-h-28 overflow-y-auto scroll-smooth"
+            >
               {speech.transcript || speech.interimTranscript ? (
                 <p className="text-sm leading-relaxed text-[var(--text-primary)]">
                   <span>{speech.transcript}</span>
                   {speech.interimTranscript && (
-                    <span className="text-[#FFB84D]/85 italic">
+                    <span className="text-[var(--text-secondary)] italic">
                       {speech.transcript ? ' ' : ''}
                       {speech.interimTranscript}
                     </span>
@@ -760,7 +803,7 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
                 <button
                   type="button"
                   onClick={handleCancelRecording}
-                  className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-[var(--text-secondary)] transition"
+                  className="px-3.5 py-2 rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
                 >
                   Discard
                 </button>
@@ -769,24 +812,31 @@ export const AudioRecorderBlock = forwardRef<AudioRecorderHandle, AudioRecorderB
               )}
 
               {recordingStatus === 'idle' ? (
-                <button
+                <motion.button
                   type="button"
-                  onClick={() => void startRecording()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#FF5A36] text-white text-sm font-semibold shadow-[var(--shadow-button)] active:scale-95 transition-transform"
+                  whileTap={{ scale: 0.94 }}
+                  transition={TACTILE_SPRING}
+                  onClick={() => {
+                    playClick();
+                    void startRecording();
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#EF4444] text-white text-sm font-semibold shadow-[0_6px_18px_-4px_rgba(239,68,68,0.5)] cursor-pointer"
                 >
                   <Mic className="h-4 w-4" />
                   Start Recording
-                </button>
+                </motion.button>
               ) : (
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.94 }}
+                  transition={TACTILE_SPRING}
                   onClick={() => void handleStopClick()}
                   disabled={recordingStatus === 'stopping'}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#FF5A36] text-white text-sm font-semibold shadow-[var(--shadow-button)] active:scale-95 disabled:opacity-60 transition-transform"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#EF4444] text-white text-sm font-semibold shadow-[0_6px_18px_-4px_rgba(239,68,68,0.5)] disabled:opacity-60 cursor-pointer"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                   {recordingStatus === 'stopping' ? 'Saving...' : 'Stop & Keep'}
-                </button>
+                </motion.button>
               )}
             </div>
           </>

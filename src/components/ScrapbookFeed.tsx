@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AudioWaveform, Camera, FileText, Mic, Plus, SearchX } from 'lucide-react';
+import { TACTILE_SPRING, useTactileFeedback } from '../hooks/useTactileFeedback';
 import type { IdeaCard, ImageBlock, SearchFilterState } from '../types/idea';
 import type { IdeaGroup } from '../utils/search';
 import { IdeaCardView } from './IdeaCardView';
@@ -15,9 +16,20 @@ interface ScrapbookFeedProps {
   onSelectLocation: (location: string) => void;
   onResetFilters: () => void;
   onQuickCapture: (action?: 'text' | 'audio' | 'camera') => void;
+  onDeleteCard?: (id: string) => void;
 }
 
-const SPRING = { type: 'spring' as const, stiffness: 400, damping: 32 };
+function formatEditorialGroupHeader(group: IdeaGroup, groupBy: SearchFilterState['groupBy']): string {
+  if (groupBy !== 'timeline') {
+    return group.label;
+  }
+
+  const firstWithLocation = group.items.find((item) => item.card.locationLabel?.trim());
+  if (firstWithLocation?.card.locationLabel) {
+    return `${group.label} — ${firstWithLocation.card.locationLabel.trim()}`;
+  }
+  return group.label;
+}
 
 export function ScrapbookFeed({
   groups,
@@ -30,18 +42,33 @@ export function ScrapbookFeed({
   onSelectLocation,
   onResetFilters,
   onQuickCapture,
+  onDeleteCard,
 }: ScrapbookFeedProps) {
+  const { playClick, playTick } = useTactileFeedback();
+
   if (isLoading) {
     return (
-      <div className="space-y-3 pt-2" aria-busy="true" aria-label="Loading ideas">
+      <div className="pt-4 space-y-8" aria-busy="true" aria-label="Loading ideas">
         {[0, 1, 2].map((idx) => (
           <div
             key={idx}
-            className="rounded-[20px] bg-[#18181D] border border-white/[0.06] p-4 space-y-3 animate-pulse"
+            className="pb-6 border-b space-y-3 animate-pulse"
+            style={{
+              borderColor: 'var(--border-hairline, rgba(128,128,128,0.16))',
+            }}
           >
-            <div className="h-4 w-3/4 rounded-md bg-white/[0.06]" />
-            <div className="h-10 w-full rounded-xl bg-white/[0.04]" />
-            <div className="h-3 w-24 rounded-md bg-white/[0.05]" />
+            <div
+              className="h-6 w-2/5 rounded"
+              style={{ backgroundColor: 'var(--text-muted)', opacity: 0.16 }}
+            />
+            <div
+              className="h-4 w-4/5 rounded"
+              style={{ backgroundColor: 'var(--text-muted)', opacity: 0.12 }}
+            />
+            <div
+              className="h-4 w-3/5 rounded"
+              style={{ backgroundColor: 'var(--text-muted)', opacity: 0.1 }}
+            />
           </div>
         ))}
       </div>
@@ -53,70 +80,108 @@ export function ScrapbookFeed({
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={SPRING}
-        className="pt-4"
+        transition={TACTILE_SPRING}
+        className="pt-10 pb-24 text-center space-y-7"
       >
-        <div className="surface-card rounded-[24px] p-6 text-center space-y-5">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-[var(--accent-coral-soft)] border border-coral/25 flex items-center justify-center text-coral shadow-[0_8px_24px_-8px_rgba(255,90,54,0.4)]">
-            <AudioWaveform className="w-7 h-7" />
-          </div>
+        <div
+          className="mx-auto w-14 h-14 rounded-full border flex items-center justify-center"
+          style={{
+            borderColor: 'var(--border-hairline, rgba(128,128,128,0.22))',
+            color: 'var(--accent-primary, var(--accent-coral, #E8A838))',
+          }}
+        >
+          <AudioWaveform className="w-6 h-6" />
+        </div>
 
-          <div className="space-y-1.5 max-w-xs mx-auto">
-            <h2 className="text-lg font-semibold tracking-tight text-ink">
-              Your local-first song scrapbook
-            </h2>
-            <p className="text-sm text-ink-muted leading-relaxed">
-              Tap <span className="text-coral font-semibold">+</span> anytime to catch a lyric, hum a melody, or snap chord notes. Everything stays offline on your device.
-            </p>
-          </div>
+        <div className="space-y-2 max-w-sm mx-auto">
+          <h2
+            className="font-serif text-3xl tracking-tight"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Your local-first song scrapbook
+          </h2>
+          <p
+            className="text-sm leading-relaxed"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            Catch a lyric, hum a melody, or snap chord notes. Everything stays offline on your device.
+          </p>
+        </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-1">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              transition={SPRING}
-              onClick={() => onQuickCapture('text')}
-              className="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-[#202027] hover:bg-[#272730] border border-white/[0.08] cursor-pointer transition-colors"
-            >
-              <FileText className="w-4 h-4 text-ink" />
-              <span className="text-xs font-medium text-ink">Lyric</span>
-            </motion.button>
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            transition={TACTILE_SPRING}
+            onClick={() => {
+              playClick();
+              onQuickCapture('text');
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs font-mono uppercase tracking-wider cursor-pointer transition-colors"
+            style={{
+              borderColor: 'var(--border-hairline, rgba(128,128,128,0.22))',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Lyric</span>
+          </motion.button>
 
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              transition={SPRING}
-              onClick={() => onQuickCapture('audio')}
-              className="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-[var(--accent-coral-soft)] hover:bg-coral/25 border border-coral/25 cursor-pointer transition-colors"
-            >
-              <Mic className="w-4 h-4 text-coral" />
-              <span className="text-xs font-medium text-coral">Voice</span>
-            </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            transition={TACTILE_SPRING}
+            onClick={() => {
+              playClick();
+              onQuickCapture('audio');
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs font-mono uppercase tracking-wider cursor-pointer transition-colors"
+            style={{
+              borderColor: 'var(--accent-primary, var(--accent-coral, #E8A838))',
+              color: 'var(--accent-primary, var(--accent-coral, #E8A838))',
+            }}
+          >
+            <Mic className="w-3.5 h-3.5" />
+            <span>Voice</span>
+          </motion.button>
 
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              transition={SPRING}
-              onClick={() => onQuickCapture('camera')}
-              className="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-[#202027] hover:bg-[#272730] border border-white/[0.08] cursor-pointer transition-colors"
-            >
-              <Camera className="w-4 h-4 text-amber" />
-              <span className="text-xs font-medium text-ink">Photo</span>
-            </motion.button>
-          </div>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            transition={TACTILE_SPRING}
+            onClick={() => {
+              playClick();
+              onQuickCapture('camera');
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs font-mono uppercase tracking-wider cursor-pointer transition-colors"
+            style={{
+              borderColor: 'var(--border-hairline, rgba(128,128,128,0.22))',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>Photo</span>
+          </motion.button>
+        </div>
 
-          <div className="pt-1">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.96 }}
-              transition={SPRING}
-              onClick={() => onQuickCapture('text')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-coral text-white text-sm font-medium shadow-[var(--shadow-button)] cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Capture first idea</span>
-            </motion.button>
-          </div>
+        <div>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            transition={TACTILE_SPRING}
+            onClick={() => {
+              playClick();
+              onQuickCapture('text');
+            }}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-medium cursor-pointer"
+            style={{
+              backgroundColor: 'var(--accent-primary, var(--accent-coral, #E8A838))',
+              color: 'var(--bg-canvas, #0B0B0C)',
+            }}
+          >
+            <Plus className="w-4 h-4" />
+            <span>Capture first idea</span>
+          </motion.button>
         </div>
       </motion.div>
     );
@@ -127,72 +192,109 @@ export function ScrapbookFeed({
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={SPRING}
-        className="pt-6"
+        transition={TACTILE_SPRING}
+        className="pt-12 pb-24 text-center space-y-4 border-t"
+        style={{
+          borderColor: 'var(--border-hairline, rgba(128,128,128,0.16))',
+        }}
       >
-        <div className="surface-card rounded-[20px] p-6 text-center space-y-3">
-          <div className="mx-auto w-11 h-11 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-ink-muted">
-            <SearchX className="w-5 h-5" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-ink">No matching ideas</p>
-            <p className="text-xs text-ink-subtle">
-              Try a looser phrase or clear active filters.
-            </p>
-          </div>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            transition={SPRING}
-            onClick={onResetFilters}
-            className="inline-flex items-center px-4 py-2 rounded-full bg-[#22222A] hover:bg-[#2A2A34] border border-white/10 text-xs font-medium text-ink cursor-pointer"
-          >
-            Clear filters
-          </motion.button>
+        <div
+          className="mx-auto w-11 h-11 rounded-full border flex items-center justify-center"
+          style={{
+            borderColor: 'var(--border-hairline, rgba(128,128,128,0.2))',
+            color: 'var(--text-muted)',
+          }}
+        >
+          <SearchX className="w-5 h-5" />
         </div>
+        <div className="space-y-1">
+          <p
+            className="font-serif text-xl"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            No matching ideas
+          </p>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Try a looser phrase or clear active filters.
+          </p>
+        </div>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.95 }}
+          transition={TACTILE_SPRING}
+          onClick={() => {
+            playClick();
+            onResetFilters();
+          }}
+          className="inline-flex items-center px-4 py-2 rounded-full border text-xs font-mono uppercase tracking-wider cursor-pointer"
+          style={{
+            borderColor: 'var(--border-hairline, rgba(128,128,128,0.22))',
+            color: 'var(--text-primary)',
+          }}
+        >
+          Clear filters
+        </motion.button>
       </motion.div>
     );
   }
 
   return (
-    <div className="space-y-6 pb-32">
+    <div className="space-y-8 pb-36">
       <AnimatePresence mode="popLayout" initial={false}>
-        {groups.map((group) => (
-          <motion.section
-            key={`${filter.groupBy}-${group.key}`}
-            layout="position"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={SPRING}
-            className="space-y-2.5"
-          >
-            <div className="sticky top-0 z-10 -mx-1 px-1 py-1.5 bg-canvas/90 backdrop-blur-md flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-muted">
-                {group.label}
-              </h2>
-              <span className="font-mono tabular-nums text-[11px] text-ink-subtle px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06]">
-                {group.items.length}
-              </span>
-            </div>
+        {groups.map((group) => {
+          const headerText = formatEditorialGroupHeader(group, filter.groupBy);
 
-            <div className="space-y-3">
-              <AnimatePresence mode="popLayout" initial={false}>
-                {group.items.map((item) => (
-                  <IdeaCardView
-                    key={item.card.id}
-                    item={item}
-                    query={filter.query}
-                    onSelectCard={onSelectCard}
-                    onOpenImage={onOpenImage}
-                    onSelectTag={onSelectTag}
-                    onSelectLocation={onSelectLocation}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
-          </motion.section>
-        ))}
+          return (
+            <motion.section
+              key={`${filter.groupBy}-${group.key}`}
+              layout="position"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={TACTILE_SPRING}
+            >
+              {/* Edge-to-Edge Editorial Section Divider */}
+              <div
+                onClick={() => playTick()}
+                className="sticky top-0 z-20 -mx-4 px-4 pt-3 pb-2.5 backdrop-blur-md border-b flex items-baseline justify-between gap-3 cursor-default select-none"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--bg-canvas, #0B0B0C) 88%, transparent)',
+                  borderColor: 'var(--border-hairline, rgba(128,128,128,0.18))',
+                }}
+              >
+                <h2
+                  className="font-serif text-2xl sm:text-[28px] tracking-tight leading-none truncate"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {headerText}
+                </h2>
+                <span
+                  className="shrink-0 font-mono tabular-nums text-[11px] tracking-[0.06em]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {String(group.items.length).padStart(2, '0')}
+                </span>
+              </div>
+
+              <div>
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {group.items.map((item) => (
+                    <IdeaCardView
+                      key={item.card.id}
+                      item={item}
+                      query={filter.query}
+                      onSelectCard={onSelectCard}
+                      onOpenImage={onOpenImage}
+                      onSelectTag={onSelectTag}
+                      onSelectLocation={onSelectLocation}
+                      onDeleteCard={onDeleteCard}
+                    />
+                  ))}
+                </AnimatePresence>
+              </div>
+            </motion.section>
+          );
+        })}
       </AnimatePresence>
     </div>
   );

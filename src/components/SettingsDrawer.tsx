@@ -8,6 +8,7 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Database,
   Delete,
@@ -16,9 +17,12 @@ import {
   KeyRound,
   Lock,
   LockOpen,
+  Palette,
   RotateCcw,
   ShieldCheck,
   Upload,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { getStorageStats } from '../db/database';
@@ -29,6 +33,8 @@ import {
   setPinCode,
   verifyPinCode,
 } from '../utils/pin';
+import { SKINS, type SkinId, useSkin } from '../hooks/useSkin';
+import { TACTILE_SPRING, useTactileFeedback } from '../hooks/useTactileFeedback';
 
 export interface SettingsDrawerProps {
   isOpen: boolean;
@@ -53,6 +59,15 @@ type PinFlow =
     };
 
 const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+
+const SKIN_SWATCHES: Record<
+  SkinId,
+  { bg: string; accent: string; ink: string; grid?: boolean }
+> = {
+  obsidian: { bg: '#0B0B0C', accent: '#E8A838', ink: '#F4F4F0' },
+  paper: { bg: '#F3EFE6', accent: '#D9381E', ink: '#141413' },
+  wireframe: { bg: '#111317', accent: '#22D3EE', ink: '#E2E8F0', grid: true },
+};
 
 function formatBytes(bytes: number | null): string {
   if (bytes === null || !Number.isFinite(bytes) || bytes < 0) {
@@ -89,6 +104,7 @@ function InlinePinPad({
 }: InlinePinPadProps) {
   const [digits, setDigits] = useState('');
   const [isShaking, setIsShaking] = useState(false);
+  const { playClick, playThud } = useTactileFeedback();
 
   useEffect(() => {
     setDigits('');
@@ -96,35 +112,39 @@ function InlinePinPad({
 
   useEffect(() => {
     if (shakeTrigger === 0) return;
+    playThud();
     setIsShaking(true);
     const timer = window.setTimeout(() => {
       setIsShaking(false);
       setDigits('');
     }, 380);
     return () => window.clearTimeout(timer);
-  }, [shakeTrigger]);
+  }, [shakeTrigger, playThud]);
 
   const handleDigit = useCallback(
     (digit: string) => {
       if (isBusy || isShaking || digits.length >= 4) return;
+      playClick();
       const next = digits + digit;
       setDigits(next);
       if (next.length === 4) {
         onComplete(next);
       }
     },
-    [digits, isBusy, isShaking, onComplete]
+    [digits, isBusy, isShaking, onComplete, playClick]
   );
 
   const handleBackspace = useCallback(() => {
     if (isBusy || isShaking) return;
+    playClick();
     setDigits((prev) => prev.slice(0, -1));
-  }, [isBusy, isShaking]);
+  }, [isBusy, isShaking, playClick]);
 
   const handleClear = useCallback(() => {
     if (isBusy || isShaking) return;
+    playClick();
     setDigits('');
-  }, [isBusy, isShaking]);
+  }, [isBusy, isShaking, playClick]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -149,16 +169,23 @@ function InlinePinPad({
       transition={{ duration: 0.2 }}
       className="overflow-hidden"
     >
-      <div className="mt-3 rounded-2xl border border-white/10 bg-[#131317] p-4">
+      <div className="mt-3 rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-canvas,#0B0B0C)]/70 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-[#F5F5F7]">{title}</p>
-            <p className="mt-0.5 text-xs text-[#9E9EA9]">{subtitle}</p>
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
+              {title}
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              {subtitle}
+            </p>
           </div>
           <button
             type="button"
-            onClick={onCancel}
-            className="rounded-lg px-2 py-1 text-xs font-medium text-[#9E9EA9] transition-colors hover:bg-white/5 hover:text-[#F5F5F7]"
+            onClick={() => {
+              playClick();
+              onCancel();
+            }}
+            className="rounded-lg px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
           >
             Cancel
           </button>
@@ -179,24 +206,22 @@ function InlinePinPad({
                 key={idx}
                 animate={{
                   scale: filled ? 1.15 : 1,
-                  backgroundColor: isShaking
-                    ? '#FF5A36'
-                    : filled
-                      ? '#FF5A36'
-                      : 'rgba(255, 255, 255, 0.08)',
-                  borderColor: filled
-                    ? 'rgba(255, 184, 77, 0.7)'
-                    : 'rgba(255, 255, 255, 0.16)',
                 }}
-                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
-                className="h-3.5 w-3.5 rounded-full border"
+                transition={TACTILE_SPRING}
+                className={`h-3.5 w-3.5 rounded-full border transition-colors ${
+                  isShaking
+                    ? 'border-red-500 bg-red-500'
+                    : filled
+                      ? 'border-[var(--accent-primary,var(--accent-coral,#E8A838))] bg-[var(--accent-primary,var(--accent-coral,#E8A838))]'
+                      : 'border-[var(--border-hairline,rgba(255,255,255,0.2))] bg-transparent'
+                }`}
               />
             );
           })}
         </motion.div>
 
         {error && (
-          <p className="mb-3 text-center text-xs font-medium text-[#FF5A36]">
+          <p className="mb-3 text-center text-xs font-medium text-red-400">
             {error}
           </p>
         )}
@@ -207,9 +232,10 @@ function InlinePinPad({
               key={digit}
               type="button"
               whileTap={{ scale: 0.92 }}
+              transition={TACTILE_SPRING}
               onClick={() => handleDigit(digit)}
               disabled={isBusy}
-              className="flex h-11 items-center justify-center rounded-xl border border-white/8 bg-[#1E1E25] text-base font-semibold text-[#F5F5F7] tabular-nums transition-colors hover:bg-[#26262F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36]"
+              className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-surface,var(--bg-card,#18181D))] font-mono text-base font-semibold text-[var(--text-primary)] tabular-nums transition-colors hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary,var(--accent-coral,#E8A838))] cursor-pointer"
             >
               {digit}
             </motion.button>
@@ -218,10 +244,11 @@ function InlinePinPad({
           <motion.button
             type="button"
             whileTap={{ scale: 0.92 }}
+            transition={TACTILE_SPRING}
             onClick={handleClear}
             disabled={isBusy || digits.length === 0}
             aria-label="Clear PIN digits"
-            className="flex h-11 items-center justify-center gap-1 rounded-xl border border-white/6 bg-[#18181D] text-[11px] font-medium uppercase tracking-wider text-[#9E9EA9] transition-colors hover:text-[#F5F5F7] disabled:opacity-40"
+            className="flex h-11 items-center justify-center gap-1 rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.08))] text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
             Clear
@@ -230,9 +257,10 @@ function InlinePinPad({
           <motion.button
             type="button"
             whileTap={{ scale: 0.92 }}
+            transition={TACTILE_SPRING}
             onClick={() => handleDigit('0')}
             disabled={isBusy}
-            className="flex h-11 items-center justify-center rounded-xl border border-white/8 bg-[#1E1E25] text-base font-semibold text-[#F5F5F7] tabular-nums transition-colors hover:bg-[#26262F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36]"
+            className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-surface,var(--bg-card,#18181D))] font-mono text-base font-semibold text-[var(--text-primary)] tabular-nums transition-colors hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary,var(--accent-coral,#E8A838))] cursor-pointer"
           >
             0
           </motion.button>
@@ -240,10 +268,11 @@ function InlinePinPad({
           <motion.button
             type="button"
             whileTap={{ scale: 0.92 }}
+            transition={TACTILE_SPRING}
             onClick={handleBackspace}
             disabled={isBusy || digits.length === 0}
             aria-label="Backspace PIN digit"
-            className="flex h-11 items-center justify-center rounded-xl border border-white/6 bg-[#18181D] text-[#9E9EA9] transition-colors hover:text-[#F5F5F7] disabled:opacity-40"
+            className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.08))] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
           >
             <Delete className="h-4 w-4" />
           </motion.button>
@@ -259,6 +288,9 @@ export function SettingsDrawer({
   onPinStatusChange,
   onBackupRestored,
 }: SettingsDrawerProps) {
+  const { skin, setSkin, skins } = useSkin();
+  const { isMuted, toggleMute, playClick, playThud } = useTactileFeedback();
+
   const [pinEnabled, setPinEnabled] = useState<boolean>(() => isPinEnabled());
   const [pinFlow, setPinFlow] = useState<PinFlow>(null);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -326,7 +358,22 @@ export function SettingsDrawer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose, pinFlow]);
 
+  const handleSelectSkin = (nextSkin: SkinId) => {
+    playClick();
+    setSkin(nextSkin);
+  };
+
+  const handleToggleMute = () => {
+    const willUnmute = isMuted;
+    toggleMute();
+    if (willUnmute) {
+      // Small delay so the unmute event propagates before playing confirmation click
+      window.setTimeout(() => playClick(), 15);
+    }
+  };
+
   const handleTogglePin = () => {
+    playClick();
     setPinError(null);
     setPinSuccess(null);
 
@@ -338,6 +385,7 @@ export function SettingsDrawer({
   };
 
   const handleStartChangePin = () => {
+    playClick();
     setPinError(null);
     setPinSuccess(null);
     setPinFlow({ purpose: 'change', step: 'verify-current' });
@@ -361,6 +409,7 @@ export function SettingsDrawer({
           setPinEnabled(false);
           setPinFlow(null);
           setPinSuccess('PIN lock turned off.');
+          playThud();
           onPinStatusChange?.(false);
         } else {
           setPinFlow({ purpose: 'change', step: 'create' });
@@ -397,6 +446,7 @@ export function SettingsDrawer({
             ? 'Passcode updated.'
             : '4-digit PIN lock enabled.'
         );
+        playThud();
         onPinStatusChange?.(true);
       } catch (err) {
         setPinError(
@@ -411,6 +461,7 @@ export function SettingsDrawer({
 
   const handleExport = async () => {
     if (isExporting) return;
+    playClick();
     setIsExporting(true);
     setExportProgress(0);
     setExportStatus(null);
@@ -429,6 +480,7 @@ export function SettingsDrawer({
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
+      playThud();
       setExportStatus({
         type: 'success',
         message: `Exported ${cardCount} ${cardCount === 1 ? 'idea' : 'ideas'} to ${filename}.`,
@@ -456,6 +508,7 @@ export function SettingsDrawer({
 
     try {
       const { restoredCount } = await restoreBackupZip(file, restoreMode);
+      playThud();
       setRestoreStatus({
         type: 'success',
         message: `Restored ${restoredCount} ${restoredCount === 1 ? 'idea' : 'ideas'} (${restoreMode === 'merge' ? 'Merged' : 'Replaced'}).`,
@@ -524,8 +577,11 @@ export function SettingsDrawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/65 backdrop-blur-sm"
+            onClick={() => {
+              playClick();
+              onClose();
+            }}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             aria-hidden="true"
           />
 
@@ -534,28 +590,32 @@ export function SettingsDrawer({
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ type: 'spring', stiffness: 400, damping: 36 }}
-            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#0E0E11] shadow-2xl pt-safe pb-safe"
+            transition={TACTILE_SPRING}
+            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-canvas,#0B0B0C)] text-[var(--text-primary,#F4F4F0)] shadow-2xl pt-safe pb-safe"
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/8 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-[var(--border-hairline,rgba(255,255,255,0.08))] px-5 py-4">
               <div>
                 <h2
                   id="settings-drawer-title"
-                  className="text-lg font-semibold tracking-tight text-[#F5F5F7]"
+                  className="font-serif text-xl tracking-tight text-[var(--text-primary)]"
                 >
                   Vault &amp; Settings
                 </h2>
-                <p className="text-xs text-[#9E9EA9]">
-                  Local-first privacy, backups, and device storage
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Tactile skins, audio feedback, privacy &amp; backups
                 </p>
               </div>
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.92 }}
-                onClick={onClose}
+                transition={TACTILE_SPRING}
+                onClick={() => {
+                  playClick();
+                  onClose();
+                }}
                 aria-label="Close settings"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#18181D] text-[#9E9EA9] transition-colors hover:border-white/20 hover:text-[#F5F5F7]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </motion.button>
@@ -563,11 +623,140 @@ export function SettingsDrawer({
 
             {/* Scrollable sections */}
             <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-              {/* 1. Privacy / App Lock */}
-              <section className="rounded-2xl surface-card p-4">
+              {/* 1. Tactile Skins & Sound Feedback */}
+              <section className="rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-surface,var(--bg-card,#18181D))]/60 p-4 space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary,var(--accent-coral,#E8A838))]/15 text-[var(--accent-primary,var(--accent-coral,#E8A838))]">
+                    <Palette className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                      Tactile Surface
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                      Switch physical canvas material and ink palette.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 3 Tactile Skin Cards */}
+                <div
+                  role="radiogroup"
+                  aria-label="Tactile skin"
+                  className="grid grid-cols-1 gap-2"
+                >
+                  {(skins ?? SKINS).map((option) => {
+                    const active = skin === option.id;
+                    const swatch = SKIN_SWATCHES[option.id];
+                    return (
+                      <motion.button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        whileTap={{ scale: 0.98 }}
+                        transition={TACTILE_SPRING}
+                        onClick={() => handleSelectSkin(option.id)}
+                        className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[var(--accent-primary,var(--accent-coral,#E8A838))] bg-[var(--accent-primary,var(--accent-coral,#E8A838))]/10'
+                            : 'border-[var(--border-hairline,rgba(255,255,255,0.08))] hover:border-[var(--border-hairline,rgba(255,255,255,0.2))]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {/* Mini material swatch */}
+                          <span
+                            aria-hidden="true"
+                            className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/20 shadow-inner overflow-hidden"
+                            style={{ backgroundColor: swatch.bg }}
+                          >
+                            {swatch.grid && (
+                              <span
+                                className="absolute inset-0 opacity-30"
+                                style={{
+                                  backgroundImage:
+                                    'linear-gradient(to right, rgba(34,211,238,0.4) 1px, transparent 1px), linear-gradient(to bottom, rgba(34,211,238,0.4) 1px, transparent 1px)',
+                                  backgroundSize: '8px 8px',
+                                }}
+                              />
+                            )}
+                            <span
+                              className="relative h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: swatch.accent }}
+                            />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                              {option.label}
+                            </p>
+                            <p className="text-[11px] text-[var(--text-muted)] truncate">
+                              {option.description}
+                            </p>
+                          </div>
+                        </div>
+
+                        {active && (
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary,var(--accent-coral,#E8A838))] text-[var(--bg-canvas,#0B0B0C)]">
+                            <Check className="h-3 w-3" strokeWidth={2.5} />
+                          </span>
+                        )}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                {/* Discreet Tactile Sound & Haptics Mute Toggle */}
+                <div className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline,rgba(255,255,255,0.08))] pt-3.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-[var(--text-secondary)]">
+                      {isMuted ? (
+                        <VolumeX className="h-3.5 w-3.5" />
+                      ) : (
+                        <Volume2 className="h-3.5 w-3.5" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[var(--text-primary)]">
+                        Tactile Sound &amp; Haptics
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">
+                        {isMuted
+                          ? 'Muted — silent visual feedback'
+                          : 'Mechanical clicks, thuds & vibration'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!isMuted}
+                    aria-label="Toggle tactile sound and haptics"
+                    onClick={handleToggleMute}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                      !isMuted
+                        ? 'border-[var(--accent-primary,var(--accent-coral,#E8A838))] bg-[var(--accent-primary,var(--accent-coral,#E8A838))]'
+                        : 'border-[var(--border-hairline,rgba(255,255,255,0.16))] bg-transparent'
+                    }`}
+                  >
+                    <motion.span
+                      layout
+                      transition={TACTILE_SPRING}
+                      className={`inline-block h-4 w-4 rounded-full shadow ${
+                        !isMuted
+                          ? 'translate-x-5 bg-[var(--bg-canvas,#0B0B0C)]'
+                          : 'translate-x-1 bg-[var(--text-secondary)]'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </section>
+
+              {/* 2. Privacy / App Lock */}
+              <section className="rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-surface,var(--bg-card,#18181D))]/60 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF5A36]/15 text-[#FF5A36]">
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary,var(--accent-coral,#E8A838))]/15 text-[var(--accent-primary,var(--accent-coral,#E8A838))]">
                       {pinEnabled ? (
                         <Lock className="h-4 w-4" />
                       ) : (
@@ -575,10 +764,10 @@ export function SettingsDrawer({
                       )}
                     </div>
                     <div>
-                      <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                      <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                         Privacy &amp; App Lock
                       </h3>
-                      <p className="mt-0.5 text-xs text-[#9E9EA9]">
+                      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                         {pinEnabled
                           ? 'Protected with a 4-digit local PIN.'
                           : 'Off by default for instant zero-friction capture.'}
@@ -594,43 +783,42 @@ export function SettingsDrawer({
                     onClick={handleTogglePin}
                     className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
                       pinEnabled
-                        ? 'border-[#FF5A36] bg-[#FF5A36]'
-                        : 'border-white/14 bg-[#25252E]'
+                        ? 'border-[var(--accent-primary,var(--accent-coral,#E8A838))] bg-[var(--accent-primary,var(--accent-coral,#E8A838))]'
+                        : 'border-[var(--border-hairline,rgba(255,255,255,0.16))] bg-transparent'
                     }`}
                   >
                     <motion.span
                       layout
-                      transition={{
-                        type: 'spring',
-                        stiffness: 500,
-                        damping: 30,
-                      }}
-                      className={`inline-block h-5 w-5 rounded-full bg-white shadow ${
-                        pinEnabled ? 'translate-x-6' : 'translate-x-1'
+                      transition={TACTILE_SPRING}
+                      className={`inline-block h-5 w-5 rounded-full shadow ${
+                        pinEnabled
+                          ? 'translate-x-6 bg-[var(--bg-canvas,#0B0B0C)]'
+                          : 'translate-x-1 bg-[var(--text-secondary)]'
                       }`}
                     />
                   </button>
                 </div>
 
                 {pinEnabled && !pinFlow && (
-                  <div className="mt-3 flex items-center justify-between border-t border-white/6 pt-3">
-                    <span className="text-xs text-[#9E9EA9]">
+                  <div className="mt-3 flex items-center justify-between border-t border-[var(--border-hairline,rgba(255,255,255,0.08))] pt-3">
+                    <span className="text-xs text-[var(--text-secondary)]">
                       Stored as a salted SHA-256 hash on this device.
                     </span>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.95 }}
+                      transition={TACTILE_SPRING}
                       onClick={handleStartChangePin}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#202027] px-2.5 py-1.5 text-xs font-medium text-[#F5F5F7] transition-colors hover:border-white/20"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline,rgba(255,255,255,0.12))] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:brightness-110 cursor-pointer"
                     >
-                      <KeyRound className="h-3.5 w-3.5 text-[#FFB84D]" />
+                      <KeyRound className="h-3.5 w-3.5 text-[var(--accent-primary,var(--accent-amber,#FFB84D))]" />
                       Change PIN
                     </motion.button>
                   </div>
                 )}
 
                 {pinSuccess && !pinFlow && (
-                  <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+                  <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-emerald-500">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                     {pinSuccess}
                   </p>
@@ -654,17 +842,17 @@ export function SettingsDrawer({
                 </AnimatePresence>
               </section>
 
-              {/* 2. Local Backup & Safety Net */}
-              <section className="rounded-2xl surface-card p-4 space-y-4">
+              {/* 3. Local Backup & Safety Net */}
+              <section className="rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-surface,var(--bg-card,#18181D))]/60 p-4 space-y-4">
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFB84D]/15 text-[#FFB84D]">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary,var(--accent-amber,#FFB84D))]/15 text-[var(--accent-primary,var(--accent-amber,#FFB84D))]">
                     <ShieldCheck className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                       Local Backup &amp; Safety Net
                     </h3>
-                    <p className="mt-0.5 text-xs text-[#9E9EA9]">
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                       Export all lyrics, voice notes, transcripts, and photos to
                       a portable .zip archive.
                     </p>
@@ -676,9 +864,10 @@ export function SettingsDrawer({
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.97 }}
+                    transition={TACTILE_SPRING}
                     onClick={handleExport}
                     disabled={isExporting}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5A36] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_6px_18px_-6px_rgba(255,90,54,0.45)] transition-opacity hover:opacity-95 disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary,var(--accent-coral,#E8A838))] px-4 py-2.5 text-sm font-semibold text-[var(--bg-canvas,#0B0B0C)] transition-opacity hover:opacity-95 disabled:opacity-60 cursor-pointer"
                   >
                     <Download className="h-4 w-4" />
                     {isExporting
@@ -689,7 +878,7 @@ export function SettingsDrawer({
                   {isExporting && (
                     <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                       <motion.div
-                        className="h-full rounded-full bg-[#FFB84D]"
+                        className="h-full rounded-full bg-[var(--accent-primary,var(--accent-amber,#FFB84D))]"
                         initial={{ width: 0 }}
                         animate={{ width: `${exportProgress}%` }}
                         transition={{ duration: 0.15 }}
@@ -701,8 +890,8 @@ export function SettingsDrawer({
                     <p
                       className={`mt-2 flex items-start gap-1.5 text-xs ${
                         exportStatus.type === 'success'
-                          ? 'text-emerald-400'
-                          : 'text-[#FF5A36]'
+                          ? 'text-emerald-500'
+                          : 'text-red-400'
                       }`}
                     >
                       {exportStatus.type === 'success' ? (
@@ -715,25 +904,28 @@ export function SettingsDrawer({
                   )}
                 </div>
 
-                <div className="border-t border-white/6 pt-4 space-y-3">
+                <div className="border-t border-[var(--border-hairline,rgba(255,255,255,0.08))] pt-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-[#F5F5F7]">
+                    <span className="text-xs font-medium text-[var(--text-primary)]">
                       Restore Mode
                     </span>
                     <div
                       role="radiogroup"
                       aria-label="Backup restore mode"
-                      className="inline-flex rounded-xl border border-white/10 bg-[#121216] p-0.5"
+                      className="inline-flex rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] p-0.5"
                     >
                       <button
                         type="button"
                         role="radio"
                         aria-checked={restoreMode === 'merge'}
-                        onClick={() => setRestoreMode('merge')}
-                        className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
+                        onClick={() => {
+                          playClick();
+                          setRestoreMode('merge');
+                        }}
+                        className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                           restoreMode === 'merge'
-                            ? 'bg-[#25252E] text-[#F5F5F7]'
-                            : 'text-[#9E9EA9] hover:text-[#F5F5F7]'
+                            ? 'bg-[var(--bg-surface,var(--bg-card-elevated,#25252E))] text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         Merge
@@ -742,11 +934,14 @@ export function SettingsDrawer({
                         type="button"
                         role="radio"
                         aria-checked={restoreMode === 'replace'}
-                        onClick={() => setRestoreMode('replace')}
-                        className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
+                        onClick={() => {
+                          playClick();
+                          setRestoreMode('replace');
+                        }}
+                        className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                           restoreMode === 'replace'
-                            ? 'bg-[#FF5A36]/20 text-[#FF5A36]'
-                            : 'text-[#9E9EA9] hover:text-[#F5F5F7]'
+                            ? 'bg-red-500/20 text-red-400'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         Replace
@@ -754,7 +949,7 @@ export function SettingsDrawer({
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-[#9E9EA9]">
+                  <p className="text-[11px] text-[var(--text-muted)]">
                     {restoreMode === 'merge'
                       ? 'Merge keeps existing ideas and imports or updates cards from the backup.'
                       : 'Replace clears your current library before restoring from the backup.'}
@@ -772,11 +967,15 @@ export function SettingsDrawer({
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.97 }}
-                    onClick={() => fileInputRef.current?.click()}
+                    transition={TACTILE_SPRING}
+                    onClick={() => {
+                      playClick();
+                      fileInputRef.current?.click();
+                    }}
                     disabled={isRestoring}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-[#202027] px-4 py-2.5 text-sm font-medium text-[#F5F5F7] transition-colors hover:border-white/22 hover:bg-[#26262F] disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.14))] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:brightness-110 disabled:opacity-60 cursor-pointer"
                   >
-                    <Upload className="h-4 w-4 text-[#FFB84D]" />
+                    <Upload className="h-4 w-4 text-[var(--accent-primary,var(--accent-amber,#FFB84D))]" />
                     {isRestoring
                       ? 'Restoring Archive...'
                       : 'Restore from Backup (.zip)'}
@@ -786,8 +985,8 @@ export function SettingsDrawer({
                     <p
                       className={`flex items-start gap-1.5 text-xs ${
                         restoreStatus.type === 'success'
-                          ? 'text-emerald-400'
-                          : 'text-[#FF5A36]'
+                          ? 'text-emerald-500'
+                          : 'text-red-400'
                       }`}
                     >
                       {restoreStatus.type === 'success' ? (
@@ -801,47 +1000,47 @@ export function SettingsDrawer({
                 </div>
               </section>
 
-              {/* 3. Local Storage Status */}
-              <section className="rounded-2xl surface-card p-4 space-y-3">
+              {/* 4. Local Storage Status */}
+              <section className="rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-surface,var(--bg-card,#18181D))]/60 p-4 space-y-3">
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/8 text-[#F5F5F7]">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-[var(--text-primary)]">
                     <HardDrive className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                       Local Storage Status
                     </h3>
-                    <p className="mt-0.5 text-xs text-[#9E9EA9]">
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                       All recordings and photos live in your browser IndexedDB.
                     </p>
                   </div>
                 </div>
 
                 {statsLoading && !stats ? (
-                  <p className="text-xs text-[#9E9EA9]">
+                  <p className="text-xs text-[var(--text-secondary)]">
                     Checking device storage...
                   </p>
                 ) : (
                   <div className="space-y-2.5 pt-1">
-                    <div className="flex items-center justify-between rounded-xl bg-[#131317] px-3 py-2.5">
-                      <span className="flex items-center gap-2 text-xs text-[#9E9EA9]">
-                        <Database className="h-3.5 w-3.5 text-[#FF5A36]" />
+                    <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.06))] px-3 py-2.5">
+                      <span className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                        <Database className="h-3.5 w-3.5 text-[var(--accent-primary,var(--accent-coral,#E8A838))]" />
                         Saved Ideas
                       </span>
-                      <span className="text-sm font-semibold text-[#F5F5F7] tabular-nums">
+                      <span className="font-mono text-sm font-semibold text-[var(--text-primary)] tabular-nums">
                         {stats ? stats.count : '—'}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-xl bg-[#131317] px-3 py-2.5">
-                      <span className="text-xs text-[#9E9EA9]">
+                    <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.06))] px-3 py-2.5">
+                      <span className="text-xs text-[var(--text-secondary)]">
                         Persistence
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                           stats?.persisted
-                            ? 'bg-emerald-500/15 text-emerald-400'
-                            : 'bg-amber-500/15 text-[#FFB84D]'
+                            ? 'bg-emerald-500/15 text-emerald-500'
+                            : 'bg-amber-500/15 text-amber-400'
                         }`}
                       >
                         {stats
@@ -852,12 +1051,12 @@ export function SettingsDrawer({
                       </span>
                     </div>
 
-                    <div className="rounded-xl bg-[#131317] px-3 py-2.5">
+                    <div className="rounded-xl border border-[var(--border-hairline,rgba(255,255,255,0.06))] px-3 py-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs text-[#9E9EA9]">
+                        <span className="text-xs text-[var(--text-secondary)]">
                           Estimated Disk Usage
                         </span>
-                        <span className="text-xs font-medium text-[#F5F5F7] tabular-nums">
+                        <span className="font-mono text-xs font-medium text-[var(--text-primary)] tabular-nums">
                           {stats
                             ? stats.quotaBytes !== null
                               ? `${formatBytes(stats.usageBytes)} / ${formatBytes(stats.quotaBytes)}`
@@ -866,9 +1065,9 @@ export function SettingsDrawer({
                         </span>
                       </div>
                       {usagePercent !== null && (
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                           <div
-                            className="h-full rounded-full bg-[#FF5A36]"
+                            className="h-full rounded-full bg-[var(--accent-primary,var(--accent-coral,#E8A838))]"
                             style={{ width: `${usagePercent}%` }}
                           />
                         </div>

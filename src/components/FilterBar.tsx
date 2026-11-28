@@ -12,14 +12,17 @@ import {
   X,
 } from 'lucide-react';
 import type { GroupByMode, MediaFilter, SearchFilterState } from '../types/idea';
+import { TACTILE_SPRING, useTactileFeedback } from '../hooks/useTactileFeedback';
 
-interface FilterBarProps {
+export interface FilterBarProps {
   filter: SearchFilterState;
   onChange: (next: SearchFilterState) => void;
   tags: Array<{ tag: string; count: number }>;
   locations: Array<{ location: string; count: number }>;
   totalCount: number;
   filteredCount: number;
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
 const MEDIA_OPTIONS: Array<{
@@ -28,9 +31,9 @@ const MEDIA_OPTIONS: Array<{
   icon: typeof Sparkles;
 }> = [
   { value: 'all', label: 'All', icon: Sparkles },
-  { value: 'audio', label: 'Audio', icon: Mic },
+  { value: 'audio', label: 'Voice', icon: Mic },
   { value: 'photos', label: 'Photos', icon: Camera },
-  { value: 'text', label: 'Lyrics/Text', icon: FileText },
+  { value: 'text', label: 'Lyrics', icon: FileText },
 ];
 
 const GROUP_OPTIONS: Array<{ value: GroupByMode; label: string }> = [
@@ -39,8 +42,6 @@ const GROUP_OPTIONS: Array<{ value: GroupByMode; label: string }> = [
   { value: 'tags', label: 'Tags' },
 ];
 
-const SPRING = { type: 'spring' as const, stiffness: 400, damping: 32 };
-
 export function FilterBar({
   filter,
   onChange,
@@ -48,9 +49,16 @@ export function FilterBar({
   locations,
   totalCount,
   filteredCount,
+  isOpen,
+  onClose,
 }: FilterBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [facetsExpanded, setFacetsExpanded] = useState(false);
+  const { playClick, playTick } = useTactileFeedback();
+
+  const isControlled = isOpen !== undefined;
+  const open = isControlled ? isOpen : internalOpen;
 
   const hasFacets = tags.length > 0 || locations.length > 0;
   const activeFacetCount =
@@ -60,18 +68,49 @@ export function FilterBar({
     filter.mediaFilter !== 'all' ||
     activeFacetCount > 0;
 
+  const closeOverlay = () => {
+    playClick();
+    if (isControlled) {
+      onClose?.();
+    } else {
+      setInternalOpen(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open) {
+      const timer = window.setTimeout(() => {
+        inputRef.current?.focus();
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        inputRef.current?.focus();
+        playClick();
+        if (!isControlled) {
+          setInternalOpen((prev) => !prev);
+        } else {
+          inputRef.current?.focus();
+        }
+      } else if (e.key === 'Escape' && open) {
+        e.preventDefault();
+        if (isControlled) {
+          onClose?.();
+        } else {
+          setInternalOpen(false);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isControlled, onClose, open, playClick]);
 
   const toggleTag = (tag: string) => {
+    playTick();
     const exists = filter.selectedTags.includes(tag);
     const selectedTags = exists
       ? filter.selectedTags.filter((t) => t !== tag)
@@ -80,6 +119,7 @@ export function FilterBar({
   };
 
   const toggleLocation = (location: string) => {
+    playTick();
     const exists = filter.selectedLocations.includes(location);
     const selectedLocations = exists
       ? filter.selectedLocations.filter((l) => l !== location)
@@ -88,6 +128,7 @@ export function FilterBar({
   };
 
   const clearAllFilters = () => {
+    playClick();
     onChange({
       ...filter,
       query: '',
@@ -98,214 +139,301 @@ export function FilterBar({
   };
 
   return (
-    <section aria-label="Search and filter ideas" className="space-y-2.5">
-      {/* Fuzzy Search Input */}
-      <div className="relative flex items-center">
-        <Search className="w-4 h-4 text-ink-subtle absolute left-3.5 pointer-events-none" />
-        <input
-          ref={inputRef}
-          type="search"
-          value={filter.query}
-          onChange={(e) => onChange({ ...filter, query: e.target.value })}
-          placeholder="Search lyrics, voice transcripts, tags, places..."
-          aria-label="Search ideas"
-          className="w-full h-11 pl-10 pr-16 rounded-2xl bg-[#18181D] border border-white/[0.08] text-sm text-ink placeholder:text-ink-subtle shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] focus:outline-none focus:border-coral/60 focus:ring-2 focus:ring-coral/20 transition-all"
-        />
-
-        <div className="absolute right-2.5 flex items-center gap-1.5">
-          {filter.query ? (
-            <motion.button
-              type="button"
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.8, opacity: 0 }}
-              whileTap={{ scale: 0.9 }}
-              transition={SPRING}
-              onClick={() => {
-                onChange({ ...filter, query: '' });
-                inputRef.current?.focus();
-              }}
-              aria-label="Clear search"
-              className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.14] flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </motion.button>
-          ) : (
-            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.08] font-mono text-[10px] text-ink-subtle">
-              ⌘K
-            </kbd>
-          )}
-        </div>
-      </div>
-
-      {/* Media Quick Filters */}
-      <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
-        {MEDIA_OPTIONS.map((opt) => {
-          const active = filter.mediaFilter === opt.value;
-          const Icon = opt.icon;
-          return (
-            <motion.button
-              key={opt.value}
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              transition={SPRING}
-              onClick={() => onChange({ ...filter, mediaFilter: opt.value })}
-              className={`relative shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
-                active
-                  ? 'text-white'
-                  : 'text-ink-muted hover:text-ink bg-[#18181D] border border-white/[0.07]'
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="media-filter-pill"
-                  transition={SPRING}
-                  className="absolute inset-0 rounded-full bg-coral shadow-[var(--shadow-button)]"
-                />
-              )}
-              <Icon className="w-3.5 h-3.5 relative z-10" />
-              <span className="relative z-10">{opt.label}</span>
-            </motion.button>
-          );
-        })}
-      </div>
-
-      {/* Group-By Segmented Control + Facets Drawer Toggle */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div
-          role="group"
-          aria-label="Group ideas by"
-          className="inline-flex items-center p-1 rounded-xl bg-[#15151A] border border-white/[0.07]"
-        >
-          {GROUP_OPTIONS.map((opt) => {
-            const active = filter.groupBy === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => onChange({ ...filter, groupBy: opt.value })}
-                className={`relative px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                  active ? 'text-ink' : 'text-ink-subtle hover:text-ink-muted'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="groupby-pill"
-                    transition={SPRING}
-                    className="absolute inset-0 rounded-lg bg-[#24242D] border border-white/[0.1] shadow-sm"
-                  />
-                )}
-                <span className="relative z-10">{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {hasAnyActiveFilter && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="text-[11px] font-mono tabular-nums text-coral hover:underline cursor-pointer"
-            >
-              {filteredCount}/{totalCount} · Reset
-            </button>
-          )}
-
-          {hasFacets && (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.95 }}
-              transition={SPRING}
-              onClick={() => setFacetsExpanded((prev) => !prev)}
-              aria-expanded={facetsExpanded}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors ${
-                facetsExpanded || activeFacetCount > 0
-                  ? 'bg-[#202027] border-white/[0.14] text-ink'
-                  : 'bg-[#18181D] border-white/[0.07] text-ink-muted hover:text-ink'
-              }`}
-            >
-              <span>Tags & Places</span>
-              {activeFacetCount > 0 && (
-                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-coral text-white font-mono tabular-nums text-[10px]">
-                  {activeFacetCount}
-                </span>
-              )}
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                  facetsExpanded ? 'rotate-180' : ''
-                }`}
-              />
-            </motion.button>
-          )}
-        </div>
-      </div>
-
-      {/* Expandable / Scrollable Tags & Locations Chips */}
-      <AnimatePresence initial={false}>
-        {hasFacets && (facetsExpanded || activeFacetCount > 0) && (
-          <motion.div
-            key="facet-chips"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={SPRING}
-            className="overflow-hidden"
+    <>
+      {/* Uncontrolled compact indicator only when filters are active and overlay is closed */}
+      {!isControlled && !open && hasAnyActiveFilter && (
+        <div className="flex items-center justify-between py-1">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            transition={TACTILE_SPRING}
+            onClick={() => {
+              playClick();
+              setInternalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-surface,var(--bg-card,#18181D))] px-3 py-1.5 text-xs text-[var(--text-primary)] cursor-pointer"
           >
-            <div className="pt-1 pb-0.5 flex flex-wrap gap-1.5">
-              {tags.map(({ tag, count }) => {
-                const selected = filter.selectedTags.includes(tag);
-                const label = tag.startsWith('#') ? tag : `#${tag}`;
-                return (
-                  <motion.button
-                    key={`tag-${tag}`}
-                    type="button"
-                    whileTap={{ scale: 0.94 }}
-                    transition={SPRING}
-                    onClick={() => toggleTag(tag)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border cursor-pointer transition-colors ${
-                      selected
-                        ? 'bg-coral text-white border-coral shadow-sm'
-                        : 'bg-[#18181D] text-ink-muted border-white/[0.08] hover:border-coral/40 hover:text-ink'
-                    }`}
-                  >
-                    <Hash className="w-3 h-3 opacity-75" />
-                    <span>{label.replace(/^#/, '')}</span>
-                    <span className="font-mono tabular-nums text-[10px] opacity-70">
-                      {count}
-                    </span>
-                  </motion.button>
-                );
-              })}
+            <Search className="h-3.5 w-3.5 text-[var(--accent-primary,var(--accent-coral,#E8A838))]" />
+            <span className="font-mono tabular-nums">
+              {filteredCount}/{totalCount} matching
+            </span>
+          </motion.button>
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="text-xs font-mono text-[var(--accent-primary,var(--accent-coral,#E8A838))] hover:underline cursor-pointer"
+          >
+            Reset
+          </button>
+        </div>
+      )}
 
-              {locations.map(({ location, count }) => {
-                const selected = filter.selectedLocations.includes(location);
-                return (
-                  <motion.button
-                    key={`loc-${location}`}
-                    type="button"
-                    whileTap={{ scale: 0.94 }}
-                    transition={SPRING}
-                    onClick={() => toggleLocation(location)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border cursor-pointer transition-colors ${
-                      selected
-                        ? 'bg-amber text-[#0E0E11] font-medium border-amber shadow-sm'
-                        : 'bg-[#18181D] text-ink-muted border-white/[0.08] hover:border-amber/40 hover:text-ink'
-                    }`}
+      <AnimatePresence>
+        {open && (
+          <div
+            className="fixed inset-0 z-40 flex flex-col"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search and filter ideas"
+          >
+            {/* Scrim */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={closeOverlay}
+              className="fixed inset-0 bg-black/55 backdrop-blur-md"
+              aria-hidden="true"
+            />
+
+            {/* Summoned Editorial Search & Filter Overlay */}
+            <motion.section
+              initial={{ opacity: 0, y: -28 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -24 }}
+              transition={TACTILE_SPRING}
+              className="relative z-10 w-full border-b border-[var(--border-hairline,rgba(255,255,255,0.1))] bg-[var(--bg-canvas,#0B0B0C)]/95 backdrop-blur-xl pt-safe shadow-2xl"
+            >
+              <div className="mx-auto w-full max-w-2xl px-4 pt-3 pb-4 space-y-3.5">
+                {/* Editorial Search Input Row */}
+                <div className="flex items-center gap-3 border-b border-[var(--border-hairline,rgba(255,255,255,0.12))] pb-2.5">
+                  <Search className="h-5 w-5 shrink-0 text-[var(--accent-primary,var(--accent-coral,#E8A838))]" />
+                  <input
+                    ref={inputRef}
+                    type="search"
+                    value={filter.query}
+                    onChange={(e) =>
+                      onChange({ ...filter, query: e.target.value })
+                    }
+                    placeholder="Search lyrics, transcripts, tags, places…"
+                    aria-label="Search ideas"
+                    className="w-full bg-transparent text-lg sm:text-xl font-serif tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                  />
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {filter.query && (
+                      <motion.button
+                        type="button"
+                        initial={{ scale: 0.8, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.8, opacity: 0 }}
+                        whileTap={{ scale: 0.9 }}
+                        transition={TACTILE_SPRING}
+                        onClick={() => {
+                          playClick();
+                          onChange({ ...filter, query: '' });
+                          inputRef.current?.focus();
+                        }}
+                        aria-label="Clear search"
+                        className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </motion.button>
+                    )}
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      transition={TACTILE_SPRING}
+                      onClick={closeOverlay}
+                      aria-label="Close search"
+                      className="rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.12))] px-3 py-1 text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      Done
+                    </motion.button>
+                  </div>
+                </div>
+
+                {/* Tactile Spring-Loaded Media Filter Pills */}
+                <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
+                  {MEDIA_OPTIONS.map((opt) => {
+                    const active = filter.mediaFilter === opt.value;
+                    const Icon = opt.icon;
+                    return (
+                      <motion.button
+                        key={opt.value}
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        transition={TACTILE_SPRING}
+                        onClick={() => {
+                          playClick();
+                          onChange({ ...filter, mediaFilter: opt.value });
+                        }}
+                        className={`relative shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                          active
+                            ? 'text-[var(--bg-canvas,#0B0B0C)] font-semibold'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-hairline,rgba(255,255,255,0.1))]'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="media-filter-pill"
+                            transition={TACTILE_SPRING}
+                            className="absolute inset-0 rounded-full bg-[var(--accent-primary,var(--accent-coral,#E8A838))]"
+                          />
+                        )}
+                        <Icon className="w-3.5 h-3.5 relative z-10" />
+                        <span className="relative z-10">{opt.label}</span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                {/* Group-By + Live Count + Facets Toggle */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div
+                    role="group"
+                    aria-label="Group ideas by"
+                    className="inline-flex items-center p-0.5 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))]"
                   >
-                    <MapPin className="w-3 h-3 opacity-80" />
-                    <span>{location}</span>
-                    <span className="font-mono tabular-nums text-[10px] opacity-70">
-                      {count}
+                    {GROUP_OPTIONS.map((opt) => {
+                      const active = filter.groupBy === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            playTick();
+                            onChange({ ...filter, groupBy: opt.value });
+                          }}
+                          className={`relative px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                            active
+                              ? 'text-[var(--text-primary)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="groupby-pill"
+                              transition={TACTILE_SPRING}
+                              className="absolute inset-0 rounded-full bg-[var(--bg-surface,var(--bg-card-elevated,#202027))] border border-[var(--border-hairline,rgba(255,255,255,0.12))]"
+                            />
+                          )}
+                          <span className="relative z-10">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                      {filteredCount} / {totalCount}
                     </span>
-                  </motion.button>
-                );
-              })}
-            </div>
-          </motion.div>
+
+                    {hasAnyActiveFilter && (
+                      <button
+                        type="button"
+                        onClick={clearAllFilters}
+                        className="text-[11px] font-mono text-[var(--accent-primary,var(--accent-coral,#E8A838))] hover:underline cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+
+                    {hasFacets && (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        transition={TACTILE_SPRING}
+                        onClick={() => {
+                          playTick();
+                          setFacetsExpanded((prev) => !prev);
+                        }}
+                        aria-expanded={facetsExpanded}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+                          facetsExpanded || activeFacetCount > 0
+                            ? 'border-[var(--accent-primary,var(--accent-coral,#E8A838))] text-[var(--text-primary)]'
+                            : 'border-[var(--border-hairline,rgba(255,255,255,0.1))] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span>Tags &amp; Places</span>
+                        {activeFacetCount > 0 && (
+                          <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--accent-primary,var(--accent-coral,#E8A838))] text-[var(--bg-canvas,#0B0B0C)] font-mono tabular-nums text-[10px] font-semibold">
+                            {activeFacetCount}
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            facetsExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </motion.button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Tags & Locations Pills */}
+                <AnimatePresence initial={false}>
+                  {hasFacets && (facetsExpanded || activeFacetCount > 0) && (
+                    <motion.div
+                      key="facet-chips"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={TACTILE_SPRING}
+                      className="overflow-hidden"
+                    >
+                      <div className="pt-1 pb-0.5 flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                        {tags.map(({ tag, count }) => {
+                          const selected = filter.selectedTags.includes(tag);
+                          const label = tag.startsWith('#') ? tag : `#${tag}`;
+                          return (
+                            <motion.button
+                              key={`tag-${tag}`}
+                              type="button"
+                              whileTap={{ scale: 0.94 }}
+                              transition={TACTILE_SPRING}
+                              onClick={() => toggleTag(tag)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border cursor-pointer transition-colors ${
+                                selected
+                                  ? 'bg-[var(--accent-primary,var(--accent-coral,#E8A838))] text-[var(--bg-canvas,#0B0B0C)] font-medium border-transparent'
+                                  : 'text-[var(--text-secondary)] border-[var(--border-hairline,rgba(255,255,255,0.1))] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <Hash className="w-3 h-3 opacity-75" />
+                              <span>{label.replace(/^#/, '')}</span>
+                              <span className="font-mono tabular-nums text-[10px] opacity-70">
+                                {count}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+
+                        {locations.map(({ location, count }) => {
+                          const selected =
+                            filter.selectedLocations.includes(location);
+                          return (
+                            <motion.button
+                              key={`loc-${location}`}
+                              type="button"
+                              whileTap={{ scale: 0.94 }}
+                              transition={TACTILE_SPRING}
+                              onClick={() => toggleLocation(location)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border cursor-pointer transition-colors ${
+                                selected
+                                  ? 'bg-[var(--accent-primary,var(--accent-amber,#FFB84D))] text-[var(--bg-canvas,#0B0B0C)] font-medium border-transparent'
+                                  : 'text-[var(--text-secondary)] border-[var(--border-hairline,rgba(255,255,255,0.1))] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <MapPin className="w-3 h-3 opacity-80" />
+                              <span>{location}</span>
+                              <span className="font-mono tabular-nums text-[10px] opacity-70">
+                                {count}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.section>
+          </div>
         )}
       </AnimatePresence>
-    </section>
+    </>
   );
 }
 
