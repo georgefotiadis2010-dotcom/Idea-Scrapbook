@@ -628,17 +628,16 @@ export function CaptureSheet({
         >
           {/* Full-Screen Editorial Composer */}
           <motion.div
-            layoutId={!editingCard ? 'capture-orb-morph' : undefined}
-            initial={editingCard ? { y: '100%', opacity: 0.9 } : { opacity: 0.96 }}
+            initial={{ y: 28, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={editingCard ? { y: '100%', opacity: 0.9 } : { opacity: 0 }}
+            exit={{ y: 28, opacity: 0 }}
             transition={TACTILE_SPRING}
-            className="relative z-10 w-full min-h-[100dvh] h-[100dvh] flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] pt-safe overflow-hidden"
+            className="relative z-10 w-full h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Minimal Editorial Top Bar */}
-            <div className="shrink-0 w-full max-w-2xl mx-auto px-4 pt-3 pb-3 border-b border-[var(--border-hairline,rgba(255,255,255,0.08))]">
-              <div className="flex items-center justify-between gap-2">
+            <header className="shrink-0 w-full max-w-2xl mx-auto px-5 pt-[calc(env(safe-area-inset-top,0px)+14px)] pb-3 border-b border-[var(--border-hairline,rgba(255,255,255,0.08))]">
+              <div className="flex items-center justify-between gap-3">
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.9 }}
@@ -646,14 +645,14 @@ export function CaptureSheet({
                   onClick={() => void persistAndClose(false)}
                   disabled={isSaving}
                   aria-label="Close capture sheet"
-                  className="inline-flex items-center justify-center h-9 w-9 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                  className="inline-flex items-center justify-center h-9 w-9 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer shrink-0"
                 >
                   <X className="h-4 w-4" />
                 </motion.button>
 
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center justify-center min-w-0 flex-1">
                   {locationLabel ? (
-                    <span className="inline-flex items-center gap-1.5 max-w-[190px] px-2.5 py-1 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.1))] text-xs text-[var(--text-secondary)]">
+                    <span className="inline-flex items-center gap-1.5 max-w-[200px] px-2.5 py-1 rounded-full font-mono text-[11px] tracking-wide uppercase text-[var(--text-secondary)]">
                       <MapPin className="h-3 w-3 shrink-0 text-[var(--accent-primary,#E8A838)]" />
                       <span className="truncate">{locationLabel}</span>
                       <button
@@ -672,14 +671,18 @@ export function CaptureSheet({
                       </button>
                     </span>
                   ) : isLocating ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs text-[var(--text-muted)]">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-wide uppercase text-[var(--text-muted)]">
                       <Loader2 className="h-3 w-3 animate-spin text-[var(--accent-primary,#E8A838)]" />
-                      <span>Locating...</span>
+                      <span>Locating</span>
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className="font-mono text-[11px] tracking-[0.14em] uppercase text-[var(--text-muted)]">
+                      {editingCard ? 'Edit Entry' : 'New Entry'}
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   {editingCard && !confirmDelete && (
                     <motion.button
                       type="button"
@@ -703,7 +706,7 @@ export function CaptureSheet({
                     transition={TACTILE_SPRING}
                     onClick={() => void persistAndClose(true)}
                     disabled={isSaving || !hasContentNow}
-                    className="inline-flex items-center gap-1.5 px-4 h-9 rounded-full text-sm font-semibold shadow-[var(--shadow-button)] disabled:opacity-35 disabled:shadow-none cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 h-9 rounded-full text-xs font-semibold tracking-wide uppercase shadow-[var(--shadow-button)] disabled:opacity-35 disabled:shadow-none cursor-pointer"
                     style={{
                       backgroundColor: 'var(--accent-primary, #E8A838)',
                       color: 'var(--bg-canvas, #0B0B0C)',
@@ -712,7 +715,7 @@ export function CaptureSheet({
                     {isSaving ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Check className="h-4 w-4 stroke-[2.5]" />
+                      <Check className="h-3.5 w-3.5 stroke-[2.5]" />
                     )}
                     <span>{editingCard ? 'Update' : 'Lock In'}</span>
                   </motion.button>
@@ -721,7 +724,7 @@ export function CaptureSheet({
 
               {/* Edit mode delete confirmation bar */}
               {editingCard && confirmDelete && (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-red-500/10 border border-red-500/35 px-3.5 py-2">
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-red-500/10 border border-red-500/35 px-3.5 py-2">
                   <span className="text-xs font-medium text-red-400">
                     Delete this song idea permanently?
                   </span>
@@ -750,39 +753,36 @@ export function CaptureSheet({
                   </div>
                 </div>
               )}
-            </div>
+            </header>
 
-            {/* Scrollable Editorial Body */}
+            {/* Scrollable Editorial Canvas */}
             <div
               ref={scrollContainerRef}
-              className="flex-1 overflow-y-auto w-full max-w-2xl mx-auto px-5 py-5 space-y-5"
+              className="flex-1 overflow-y-auto w-full max-w-2xl mx-auto px-5 pt-6 pb-8 space-y-6"
             >
               {errorMessage && (
-                <div className="rounded-xl bg-[var(--accent-coral-soft)] border border-[#FF5A36]/40 px-3.5 py-2.5 text-xs text-[#FFB3A3]">
+                <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-3.5 py-2.5 text-xs text-red-300">
                   {errorMessage}
                 </div>
               )}
 
               {showCameraPrompt && (
-                <div className="surface-card-elevated rounded-2xl p-3 flex items-center justify-between gap-3 border border-[#FFB84D]/30">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-2.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-amber-soft)] text-[#FFB84D]">
-                      <Camera className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[var(--text-primary)]">
-                        Snap chords or lyric sheet
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">
-                        Tap to open camera or pick from library
-                      </p>
-                    </div>
+                    <Camera className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                    <p className="text-xs text-[var(--text-secondary)] truncate">
+                      Snap chords or lyric sheet
+                    </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => cameraInputRef.current?.click()}
-                      className="px-3 py-1.5 rounded-xl bg-[#FFB84D] text-[#0E0E11] text-xs font-semibold active:scale-95 transition-transform"
+                      className="px-3 py-1.5 rounded-full text-xs font-semibold active:scale-95 transition-transform cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--accent-primary)',
+                        color: 'var(--bg-canvas)',
+                      }}
                     >
                       Open Camera
                     </button>
@@ -790,7 +790,7 @@ export function CaptureSheet({
                       type="button"
                       onClick={() => setShowCameraPrompt(false)}
                       aria-label="Dismiss camera prompt"
-                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -798,8 +798,8 @@ export function CaptureSheet({
                 </div>
               )}
 
-              {/* Optional Editorial Serif Title */}
-              <div>
+              {/* Editorial Serif Title */}
+              <div className="border-b border-[var(--border-hairline,rgba(255,255,255,0.08))] pb-4">
                 <input
                   type="text"
                   value={title}
@@ -808,61 +808,53 @@ export function CaptureSheet({
                     setTitle(e.target.value);
                   }}
                   placeholder="Untitled idea..."
-                  className="w-full bg-transparent font-serif text-3xl tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                  className="w-full bg-transparent font-serif text-[34px] leading-[1.12] tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/60 focus:outline-none"
                 />
               </div>
 
-              {/* Multimodal Blocks */}
-              <div className="space-y-3">
+              {/* Multimodal Flow (Zero-Box Editorial Canvas) */}
+              <div className="space-y-6">
                 {blocks.map((block, index) => {
                   const canMoveUp = index > 0;
                   const canMoveDown = index < blocks.length - 1;
+                  const showBlockControls = blocks.length > 1;
 
                   if (block.type === 'text') {
                     return (
-                      <div
-                        key={block.id}
-                        className="surface-card-elevated rounded-2xl p-3 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
-                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-white/[0.08] text-[var(--text-primary)]">
-                              <FileText className="h-3 w-3" />
-                            </span>
-                            <span>Lyric / Note</span>
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => moveBlock(index, -1)}
-                              disabled={!canMoveUp}
-                              aria-label="Move text block up"
-                              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none transition"
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => moveBlock(index, 1)}
-                              disabled={!canMoveDown}
-                              aria-label="Move text block down"
-                              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none transition"
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </button>
-                            {(blocks.length > 1 || block.content.trim().length > 0) && (
+                      <div key={block.id} className="group space-y-1.5">
+                        {showBlockControls && (
+                          <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+                            <span>Verse / Note</span>
+                            <div className="flex items-center gap-1 opacity-70 group-focus-within:opacity-100 transition-opacity">
+                              <button
+                                type="button"
+                                onClick={() => moveBlock(index, -1)}
+                                disabled={!canMoveUp}
+                                aria-label="Move text block up"
+                                className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveBlock(index, 1)}
+                                disabled={!canMoveDown}
+                                aria-label="Move text block down"
+                                className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => deleteBlock(block.id)}
                                 aria-label="Delete text block"
-                                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[#FF5A36] hover:bg-[var(--accent-coral-soft)] transition"
+                                className="p-1 rounded text-[var(--text-secondary)] hover:text-red-400 cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
-                            )}
+                            </div>
                           </div>
-                        </div>
+                        )}
 
                         <textarea
                           ref={(el) => {
@@ -873,9 +865,9 @@ export function CaptureSheet({
                             updateTextBlock(block.id, e.target.value);
                             autoSizeElement(e.currentTarget);
                           }}
-                          rows={3}
-                          placeholder="Jot a lyric, chord progression, BPM, or melody note..."
-                          className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                          rows={4}
+                          placeholder="Write lyrics, chord progressions, melody notes, or BPM..."
+                          className="w-full resize-none bg-transparent text-[17px] leading-[1.7] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/60 focus:outline-none"
                         />
                       </div>
                     );
@@ -920,49 +912,50 @@ export function CaptureSheet({
                 )}
 
                 {isCompressingImages && (
-                  <div className="flex items-center gap-2 rounded-2xl bg-white/[0.04] border border-white/[0.07] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FFB84D]" />
-                    <span>Optimizing image for offline storage...</span>
+                  <div className="flex items-center gap-2 font-mono text-xs text-[var(--text-secondary)] py-1">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary)]" />
+                    <span>Optimizing image...</span>
                   </div>
                 )}
               </div>
 
-              {/* Manual Tags Editor */}
-              <div className="pt-1 space-y-2">
-                <div className="flex flex-wrap items-center gap-1.5">
+              {/* Minimal Monospace Tags Row */}
+              <div className="pt-4 border-t border-[var(--border-hairline,rgba(255,255,255,0.08))]">
+                <div className="flex flex-wrap items-center gap-2">
                   {tags.map((tag) => (
                     <span
                       key={tag}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--accent-coral-soft)] border border-[#FF5A36]/25 text-xs font-medium text-[#FF9B85]"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[11px] border border-[var(--border-hairline)] text-[var(--text-secondary)]"
                     >
-                      <span>#{tag}</span>
+                      <span className="text-[var(--accent-primary)]">#</span>
+                      <span>{tag}</span>
                       <button
                         type="button"
                         onClick={() => removeTag(tag)}
                         aria-label={`Remove tag ${tag}`}
-                        className="hover:text-white transition"
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
                       >
                         <X className="h-3 w-3" />
                       </button>
                     </span>
                   ))}
 
-                  <div className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] border border-white/[0.08] px-2.5 py-1 focus-within:border-[#FF5A36]/60 transition">
-                    <Hash className="h-3 w-3 text-[var(--text-muted)]" />
+                  <div className="inline-flex items-center gap-1.5 px-2 py-1 text-[var(--text-muted)] focus-within:text-[var(--text-primary)] transition">
+                    <Hash className="h-3 w-3 text-[var(--accent-primary)]/70" />
                     <input
                       type="text"
                       value={tagDraft}
                       onChange={(e) => setTagDraft(e.target.value)}
                       onKeyDown={handleTagKeyDown}
-                      placeholder="Add tag (chorus, riff...)"
-                      className="w-36 sm:w-44 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                      placeholder="add tag..."
+                      className="w-28 sm:w-36 bg-transparent font-mono text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
                     />
                     {tagDraft.trim() && (
                       <button
                         type="button"
                         onClick={() => commitTag(tagDraft)}
                         aria-label="Add tag"
-                        className="text-[#FFB84D] hover:text-white transition"
+                        className="text-[var(--accent-primary)] hover:opacity-80 transition cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -973,7 +966,7 @@ export function CaptureSheet({
             </div>
 
             {/* 3 Tactile Hardware Controls Docked at Thumb Height */}
-            <div className="shrink-0 w-full max-w-2xl mx-auto border-t border-[var(--border-hairline,rgba(255,255,255,0.08))] px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+14px)]">
+            <div className="shrink-0 w-full max-w-2xl mx-auto border-t border-[var(--border-hairline,rgba(255,255,255,0.08))] bg-[var(--bg-canvas)]/90 backdrop-blur-md px-5 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
               <div className="grid grid-cols-3 gap-2.5">
                 <motion.button
                   type="button"
@@ -981,18 +974,15 @@ export function CaptureSheet({
                   transition={TACTILE_SPRING}
                   onClick={handleStartVoiceRecording}
                   disabled={isRecordingAudio}
-                  className={`flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border cursor-pointer transition-colors ${
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-full border cursor-pointer transition-colors ${
                     isRecordingAudio
                       ? 'bg-red-500/15 border-red-500/50 text-[#EF4444]'
                       : 'border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-primary)] hover:border-[var(--accent-primary,#E8A838)]'
                   }`}
-                  style={{
-                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
-                  }}
                 >
                   <Mic className={`h-4 w-4 ${isRecordingAudio ? 'text-[#EF4444] animate-pulse' : 'text-[var(--accent-primary,#E8A838)]'}`} />
                   <span className="text-xs font-medium tracking-wide">
-                    {isRecordingAudio ? 'Recording' : 'Record Voice'}
+                    {isRecordingAudio ? 'Recording' : 'Voice'}
                   </span>
                 </motion.button>
 
@@ -1004,13 +994,10 @@ export function CaptureSheet({
                     playClick();
                     photoInputRef.current?.click();
                   }}
-                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-primary)] hover:border-[var(--accent-primary,#E8A838)] cursor-pointer transition-colors"
-                  style={{
-                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
-                  }}
+                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-primary)] hover:border-[var(--accent-primary,#E8A838)] cursor-pointer transition-colors"
                 >
                   <Camera className="h-4 w-4 text-[var(--accent-primary,#E8A838)]" />
-                  <span className="text-xs font-medium tracking-wide">Photo / Cam</span>
+                  <span className="text-xs font-medium tracking-wide">Photo</span>
                 </motion.button>
 
                 <motion.button
@@ -1018,13 +1005,10 @@ export function CaptureSheet({
                   whileTap={{ scale: 0.94 }}
                   transition={TACTILE_SPRING}
                   onClick={handleAddTextBlock}
-                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-primary)] hover:border-[var(--accent-primary,#E8A838)] cursor-pointer transition-colors"
-                  style={{
-                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
-                  }}
+                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-full border border-[var(--border-hairline,rgba(255,255,255,0.12))] text-[var(--text-primary)] hover:border-[var(--accent-primary,#E8A838)] cursor-pointer transition-colors"
                 >
                   <FileText className="h-4 w-4 text-[var(--accent-primary,#E8A838)]" />
-                  <span className="text-xs font-medium tracking-wide">Lyric / Note</span>
+                  <span className="text-xs font-medium tracking-wide">Verse</span>
                 </motion.button>
               </div>
             </div>
