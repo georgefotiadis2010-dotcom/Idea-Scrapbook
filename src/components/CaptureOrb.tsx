@@ -96,23 +96,19 @@ export function CaptureOrb({ onOpenCapture, onQuickRecord }: CaptureOrbProps) {
         title="Tap to compose · Hold for instant voice memo"
         animate={
           isPressing
-            ? { scale: 0.91 }
-            : {
-                scale: [1, 1.035, 1],
-                boxShadow: [
-                  '0 14px 34px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border-hairline, rgba(255, 255, 255, 0.14)), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
-                  '0 18px 42px -6px rgba(0, 0, 0, 0.65), 0 0 22px -4px var(--accent-glow, rgba(232, 168, 56, 0.28)), inset 0 1px 0 rgba(255, 255, 255, 0.28)',
-                  '0 14px 34px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border-hairline, rgba(255, 255, 255, 0.14)), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
-                ],
-              }
+            ? { scale: 0.92 }
+            : { scale: [1, 1.03, 1] }
         }
         transition={
           isPressing
             ? TACTILE_SPRING
             : {
-                duration: 4,
-                repeat: Infinity,
-                ease: 'easeInOut',
+                scale: {
+                  duration: 4,
+                  repeat: Infinity,
+                  ease: 'easeInOut',
+                },
+                layout: TACTILE_SPRING,
               }
         }
         className="pointer-events-auto relative group select-none touch-none cursor-pointer h-16 px-7 rounded-full flex items-center justify-center gap-3 overflow-hidden"
@@ -120,6 +116,8 @@ export function CaptureOrb({ onOpenCapture, onQuickRecord }: CaptureOrbProps) {
           background:
             'radial-gradient(120% 120% at 50% 12%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(0, 0, 0, 0.16) 100%), var(--bg-elevated, var(--bg-card, #18181D))',
           border: '1px solid var(--border-hairline, rgba(255, 255, 255, 0.14))',
+          boxShadow:
+            '0 14px 34px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
           color: 'var(--text-primary, #F4F4F0)',
         }}
       >
