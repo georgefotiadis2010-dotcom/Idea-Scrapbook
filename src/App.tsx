@@ -346,6 +346,7 @@ export function App() {
         <CaptureOrb
           onOpenCapture={() => openNewCapture('text')}
           onQuickRecord={() => openNewCapture('audio')}
+          onQuickCamera={() => openNewCapture('camera')}
         />
       )}
 
